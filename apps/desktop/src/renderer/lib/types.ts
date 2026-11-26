@@ -1,0 +1,204 @@
+import type { IssueStage } from "@devpilot/shared";
+
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
+
+export type TaskStatus =
+  | "QUEUED"
+  | "PREPARING"
+  | "PLANNING"
+  | "PLAN_REVIEW"
+  | "EXECUTING"
+  | "VERIFYING"
+  | "COMPLETED"
+  | "FAILED"
+  | "CANCELLED";
+
+export interface IssueSummary {
+  id: string;
+  identifier: string;
+  number: number;
+  title: string;
+  descriptionMd: string;
+  severity: Severity;
+  source: string;
+  sourceStatus: string;
+  status: string;
+  sourceUrl: string | null;
+  stackTrace: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  stage: IssueStage;
+  taskId: string | null;
+  taskStatus: TaskStatus | null;
+  taskStep: string | null;
+  attempt: number;
+  costUsd: number;
+  cancelRequested: boolean;
+  latestTaskId: string | null;
+  latestTaskStatus: TaskStatus | null;
+  occurrenceCount: number;
+  firstSeenAt: number;
+  lastSeenAt: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface TaskSummary {
+  id: string;
+  issueId: string;
+  projectId: string;
+  status: TaskStatus;
+  step: string | null;
+  attempt: number;
+  maxAttempts: number;
+  costUsd: number;
+  errorCode: string | null;
+  errorMessage: string | null;
+  cancelRequested: boolean;
+  createdAt: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  updatedAt: number;
+  issueIdentifier: string | null;
+  issueTitle: string | null;
+  severity: Severity | null;
+  projectName: string | null;
+}
+
+export interface PlanEvidence {
+  file: string;
+  line: number;
+  why: string;
+}
+
+export interface FixPlan {
+  summary: string;
+  rootCause: {
+    statement: string;
+    evidence: PlanEvidence[];
+    confidence: "high" | "medium" | "low";
+  };
+  files: Array<{ path: string; reason: string }>;
+  steps: Array<{ order: number; description: string }>;
+  testPlan: string[];
+  risks: string[];
+}
+
+export interface CommandResult {
+  exitCode: number;
+  output: string;
+  durationMs: number;
+}
+
+export interface TaskDetail extends TaskSummary {
+  plan: FixPlan | null;
+  approvalId: string | null;
+  diff: string | null;
+  diffStat: string | null;
+  baseline: CommandResult | null;
+  verify: CommandResult | null;
+  issue: {
+    id: string;
+    identifier: string;
+    title: string;
+    severity: Severity;
+    source: string;
+    sourceUrl: string | null;
+    projectName: string | null;
+  };
+}
+
+export interface IssueDetail extends IssueSummary {
+  tasks: TaskSummary[];
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  path: string;
+  defaultBranch: string;
+  enabled: boolean;
+  issueCount: number;
+  commands: string;
+  allowBash: boolean;
+  allowNetwork: boolean;
+  useWorktree: boolean;
+  demo: boolean;
+}
+
+export interface IssueStats {
+  total: number;
+  pendingReview: number;
+  running: number;
+  completed: number;
+  failed: number;
+  todo: number;
+  stages: Record<string, number>;
+  projects: Array<{ id: string; name: string; total: number; open: number }>;
+}
+
+export interface AgentStatus {
+  sdkVersion: string;
+  cliVersion: string | null;
+  provider: "anthropic" | "custom";
+  model: string | null;
+  costReliable: boolean;
+  activeTask: TaskSummary | null;
+  recentRuns: TaskSummary[];
+  last7d: {
+    total: number;
+    succeeded: number;
+    finished: number;
+    avgMs: number | null;
+    costUsd: number;
+  };
+}
+
+export interface ProjectHealth {
+  pathExists: boolean;
+  isGitRepo: boolean;
+  hasUncommittedChanges: boolean;
+  currentBranch: string | null;
+  headCommit: string | null;
+  checkedAt: number;
+}
+
+export interface AppInfo {
+  version: string;
+  electron: string;
+  dbPath: string;
+  worktreeRoot: string;
+  sdkVersion: string;
+}
+
+export interface UpdateCheckResult {
+  status: "no_release" | "up_to_date" | "update_available" | "error";
+  current: string;
+  latest?: string;
+  url?: string | null;
+  notes?: string | null;
+  error?: string;
+}
+
+export type Settings = Record<string, string>;
+
+export interface TaskEvent {
+  id: number;
+  taskId: string;
+  ts: number;
+  kind: string;
+  level: string;
+  payload: string | null;
+}
+
+export interface TaskNotification {
+  kind: "plan_review" | "completed" | "failed";
+  taskId: string;
+  issueId: string;
+  issueTitle: string;
+}
+
+export type WorkerEvent =
+  | { type: "task_event"; taskId: string; event: TaskEvent }
+  | { type: "task_notification"; notification: TaskNotification }
+  | { type: "task_changed"; taskId: string; issueId: string; status: string };

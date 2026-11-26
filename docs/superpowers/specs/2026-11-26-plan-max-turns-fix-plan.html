@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEV-5 计划阶段 max turns 失败诊断与修复方案</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --ink: #17181c;
+    --ink-2: #4b4f58;
+    --ink-3: #7b808a;
+    --line: #e4e6ea;
+    --line-soft: #eef0f3;
+    --accent: #3157d5;
+    --accent-soft: #eef2ff;
+    --danger: #c73535;
+    --danger-soft: #fdf0f0;
+    --warning: #a35b00;
+    --warning-soft: #fff7e8;
+    --success: #1f7a4d;
+    --success-soft: #ecf8f2;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  main {
+    width: min(100% - 40px, 980px);
+    margin: 40px auto 80px;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 30px;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    margin: 0 0 28px;
+    color: var(--ink-3);
+    font-size: 13px;
+  }
+  h2 {
+    margin: 36px 0 12px;
+    font-size: 19px;
+    letter-spacing: -0.01em;
+  }
+  h3 {
+    margin: 22px 0 8px;
+    font-size: 15px;
+  }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0 8px 22px; padding: 0; }
+  li { margin: 4px 0; }
+  code {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: #f0f1f4;
+    border: 1px solid var(--line-soft);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  pre {
+    margin: 10px 0;
+    padding: 14px 16px;
+    background: #15171c;
+    color: #e8eaf0;
+    border-radius: 8px;
+    overflow-x: auto;
+    font: 12px/1.6 var(--mono);
+  }
+  pre code {
+    background: transparent;
+    border: 0;
+    padding: 0;
+    color: inherit;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 12px 0;
+  }
+  .callout {
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 16px 0;
+    border: 1px solid;
+  }
+  .callout.danger {
+    background: var(--danger-soft);
+    border-color: #f2cccc;
+  }
+  .callout.warning {
+    background: var(--warning-soft);
+    border-color: #f1ddb8;
+  }
+  .callout.info {
+    background: var(--accent-soft);
+    border-color: #d7e0ff;
+  }
+  .callout strong { display: block; margin-bottom: 4px; }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 12px 0 0;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 12px;
+    color: var(--ink-2);
+  }
+  .pill.danger { color: var(--danger); border-color: #efcaca; background: var(--danger-soft); }
+  .pill.success { color: var(--success); border-color: #cde9db; background: var(--success-soft); }
+  .pill.warning { color: var(--warning); border-color: #f0ddb8; background: var(--warning-soft); }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    font-size: 13px;
+  }
+  th, td {
+    text-align: left;
+    vertical-align: top;
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  th {
+    color: var(--ink-3);
+    font-weight: 500;
+    font-size: 12px;
+    border-bottom-color: var(--line);
+  }
+  td code { white-space: nowrap; }
+  .num { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--ink-3); }
+  .priority {
+    display: inline-block;
+    border-radius: 5px;
+    padding: 1px 7px;
+    margin-right: 6px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .p0 { background: #fde8e8; color: #a82020; }
+  .p1 { background: #fff1dc; color: #8a4a00; }
+  .p2 { background: #e9efff; color: #2a49b8; }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 720px) {
+    .grid { grid-template-columns: 1fr; }
+    main { width: min(100% - 24px, 980px); margin-top: 24px; }
+    h1 { font-size: 24px; }
+  }
+  footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>DEV-5 计划阶段失败诊断与修复方案</h1>
+    <p class="subtitle">错误：<code>Reached maximum number of turns (8)</code> · 任务 <code>1f1e4bb7-7aaa-4929-9079-5edc51067ef8</code> · 2026-11-26</p>
+    <div class="meta">
+      <span class="pill danger">阶段：RUN_PLAN</span>
+      <span class="pill">attempt 0 / 2</span>
+      <span class="pill">cost $0.298755</span>
+      <span class="pill">tokens 106,687</span>
+    </div>
+  </header>
+
+  <div class="callout danger">
+    <strong>关键结论</strong>
+    不是上下文窗口溢出，也不是 CLAUDE.md 把上下文撑爆。直接原因是 Plan 阶段的硬上限
+    <code>maxTurns: 8</code> 用完了，而 Agent 在最后一轮提交的计划又不满足 schema：
+    <code>confidence</code> 被放到了顶层，<code>rootCause.confidence</code> 缺失。没有剩余 turn 去修正，
+    会话以 <code>error_max_turns</code> 结束。
+  </div>
+
+  <h2>1. 证据</h2>
+  <table>
+    <thead>
+      <tr><th>观察</th><th>值</th><th>说明</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>任务状态</td>
+        <td><code>FAILED</code> / <code>RUN_PLAN</code></td>
+        <td>失败发生在生成方案，不是修复或自测。</td>
+      </tr>
+      <tr>
+        <td>SDK result</td>
+        <td><code>subtype: error_max_turns</code></td>
+        <td>Claude Code 明确返回“达到最大回合数”。</td>
+      </tr>
+      <tr>
+        <td>Token 用量</td>
+        <td class="num">输入 18,853 · 输出 6,554 · 缓存读 81,280 · 合计 106,687</td>
+        <td>远未接近上下文窗口上限，排除“上下文溢出”。</td>
+      </tr>
+      <tr>
+        <td>工具调用</td>
+        <td class="num">22 次 tool_use / 22 次 tool_result</td>
+        <td>Agent 把 8 个 turn 主要花在只读探索上。</td>
+      </tr>
+      <tr>
+        <td>最后一次 StructuredOutput</td>
+        <td><code>rootCause</code> 缺少 <code>confidence</code></td>
+        <td>schema 校验失败，需要至少再一个 turn 修正。</td>
+      </tr>
+      <tr>
+        <td>schema 错误原文</td>
+        <td><code>root: must NOT have additional properties ('confidence' is not allowed), /rootCause: must have required property 'confidence'</code></td>
+        <td>顶层多了一个 <code>confidence</code>；正确位置在 <code>rootCause</code> 内。</td>
+      </tr>
+      <tr>
+        <td>任务成本字段</td>
+        <td><code>agent_tasks.cost_usd = 0</code></td>
+        <td>次要 bug：SDK 在 result 事件后抛错，worker 没把已发生的 $0.30 写回任务成本。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>2. 根因拆解</h2>
+
+  <h3>2.1 直接原因：Plan 阶段 8 turn 太紧</h3>
+  <p>
+    <code>packages/core/src/task-manager.ts</code> 里 Plan 限制是：
+  </p>
+  <pre><code>limits: { maxTurns: 8, maxBudgetUsd: 0.5, timeoutMs: 10 * 60_000 }</code></pre>
+  <p>
+    这个任务虽然只是“补 README”，但 plan prompt 要求 <code>rootCause.evidence</code> 必须给出具体
+    <code>file:line</code>。Agent 为了找证据读了 <code>electron-builder.yml</code>、
+    <code>electron.vite.config.ts</code>、<code>packages/shared/package.json</code> 等文件，
+    8 个 turn 很快用完。
+  </p>
+
+  <h3>2.2 触发点：计划 schema 位置错误</h3>
+  <p>
+    最后一次 <code>StructuredOutput</code> 把 <code>confidence</code> 放在了顶层，
+    但 <code>packages/agent/src/schemas/fix-plan.ts</code> 要求它在
+    <code>rootCause.confidence</code>，并且根对象 <code>additionalProperties: false</code>。
+    这次调用被校验拒绝，模型需要下一轮修正；但此时已经达到第 8 turn。
+  </p>
+
+  <h3>2.3 为什么感觉“简单任务也容易触发”</h3>
+  <ul>
+    <li>Plan 是只读探索阶段，但限制只有 8 turn；复杂仓库/CLAUDE.md/证据要求会迅速消耗 turn。</li>
+    <li>现在默认加载 <code>user/project/local</code> CLAUDE.md 与 hooks，Agent 会遵循更多项目规则，探索倾向更强；这不是上下文溢出，但会占用 turn。</li>
+    <li>输出 schema 校验失败一次，就需要额外 1–2 turn；8 turn 没有缓冲。</li>
+    <li>对于“缺失文件/文档”类问题，<code>file:line</code> 证据要求天然不适合全仓扫描，容易过度探索。</li>
+  </ul>
+
+  <div class="callout info">
+    <strong>关于上下文管理</strong>
+    本次 token 合计 106k，其中 81k 是缓存读，输入首次只有 18.8k；没有触发上下文压缩或窗口溢出。
+    “上下文没管好”不是这次失败的主因；主因是回合数预算与 schema 重试空间。
+  </div>
+
+  <h2>3. 修复方案</h2>
+
+  <h3><span class="priority p0">P0</span>放宽 Plan 回合与预算</h3>
+  <p>Plan 是只读阶段，成本低，8 turn 过于保守。建议：</p>
+  <pre><code>// packages/core/src/task-manager.ts
+limits: { maxTurns: 16, maxBudgetUsd: 0.75, timeoutMs: 10 * 60_000 }</code></pre>
+  <p class="muted">如果担心成本，可以按项目/问题类型配置；默认 16 对绝大多数 plan 足够。</p>
+
+  <h3><span class="priority p0">P0</span>把 schema 形状写进 plan prompt</h3>
+  <p>不要让模型靠猜 <code>confidence</code> 的位置。明确给出最小 JSON 骨架，并限制探索范围：</p>
+  <pre><code>你是 DevPilot 的修复规划器，只读分析，禁止修改文件。
+
+输出必须严格符合以下形状：
+{
+  "summary": string,
+  "rootCause": {
+    "statement": string,
+    "evidence": [{ "file": string, "line": number, "why": string }],
+    "confidence": "high" | "medium" | "low"
+  },
+  "files": [{ "path": string, "reason": string }],
+  "steps": [{ "order": number, "description": string }],
+  "testPlan": string[],
+  "risks": string[]
+}
+
+规则：
+- confidence 只能放在 rootCause 内，不要放在顶层。
+- 缺失文件/文档类问题：最多读 5 个直接相关文件，不做全仓扫描；
+  evidence 可以指向预期路径和已检查的关键文件。
+- 不要读取 node_modules、spikes、release。
+- 尽量在 4 个 turn 内产出计划，计划保持短。</code></pre>
+
+  <h3><span class="priority p0">P0</span>让 schema 容忍常见位置错误并归一化</h3>
+  <p>
+    仅靠 prompt 仍可能出错。建议在 <code>fix-plan.ts</code> 允许顶层
+    <code>confidence</code>，并把 <code>rootCause.confidence</code> 改为可选；在 TaskManager 里归一化：
+  </p>
+  <pre><code>// packages/agent/src/schemas/fix-plan.ts
+required: ["summary", "rootCause", "files", "steps", "testPlan", "risks"],
+properties: {
+  confidence: { enum: ["high", "medium", "low"] }, // 兼容模型放到顶层
+  rootCause: {
+    required: ["statement", "evidence"],            // confidence 可选
+    // ...
+  }
+}
+
+// packages/core/src/task-manager.ts
+const normalized = {
+  ...structured,
+  rootCause: {
+    ...structured.rootCause,
+    confidence:
+      structured.rootCause?.confidence ??
+      structured.confidence ??
+      "low",
+  },
+};</code></pre>
+  <p class="muted">最终落库/展示仍使用 <code>rootCause.confidence</code>，UI 不需要改动。</p>
+
+  <h3><span class="priority p1">P1</span>有有效 structured 输出时，不要只因 error_max_turns 丢弃</h3>
+  <p>
+    如果 <code>StructuredOutput</code> 已经返回并通过 schema 校验，即使 SDK 的 subtype 是
+    <code>error_max_turns</code>，也应该接受计划。当前逻辑：
+  </p>
+  <pre><code>if (result.subtype !== "success" || !result.structured) {
+  throw new Error(`PLAN_FAILED: ${result.subtype}`);
+}</code></pre>
+  <p>建议改为：</p>
+  <pre><code>if (!result.structured) {
+  throw new Error(`PLAN_FAILED: ${result.subtype}`);
+}
+// structured 已由 outputFormat schema 校验通过；subtype 为 error_max_turns 时也接受
+</code></pre>
+
+  <h3><span class="priority p1">P1</span>SDK 抛错时保留 cost / usage</h3>
+  <p>
+    这次 result 事件已经带 <code>costUsd=0.298755</code> 和 usage，但 SDK 随后抛错，
+    <code>runPlan</code> 没机会执行 <code>addCost</code>，任务成本落成 0。建议在
+    <code>packages/agent/src/runtime.ts</code> 捕获迭代异常：
+  </p>
+  <pre><code>try {
+  for await (const message of conversation) { /* ... */ }
+} catch (error) {
+  if (result.sessionId || result.costUsd > 0) {
+    result.errorMessage = String(error);
+    return result; // 让 TaskManager 先记成本，再根据 subtype 判定失败
+  }
+  throw error;
+}</code></pre>
+  <p class="muted">
+    同时给 <code>AgentRunResult</code> 增加 <code>errorMessage</code>，失败日志里保留 SDK 原始原因。
+  </p>
+
+  <h3><span class="priority p2">P2</span>可选的 Plan 重试与预算提示</h3>
+  <ul>
+    <li>Plan 因 schema 校验失败时，TaskManager 可以用一条纠正提示重开一次只读会话；现在更高的 turn 上限通常已足够。</li>
+    <li>在 UI 失败卡片里展示 subtype（<code>error_max_turns</code> / <code>error_max_budget_usd</code>），比统一“修复失败”更可诊断。</li>
+  </ul>
+
+  <h2>4. 验收标准</h2>
+  <ul>
+    <li>同一 README 问题重新执行 Plan：在 16 turn 内生成合法计划，<code>rootCause.confidence</code> 存在。</li>
+    <li>StructuredOutput schema 校验只失败一次也不会直接 FAILED；有修正空间。</li>
+    <li>失败会话的 <code>agent_tasks.cost_usd</code> 与 result 事件的 cost 一致。</li>
+    <li>plan 日志不再出现全仓扫描 <code>node_modules/spikes/release</code>；简单问题计划 ≤ 4 个 turn。</li>
+    <li>回归：现有 task-manager / agent policy / runtime 测试全绿。</li>
+  </ul>
+
+  <h2>5. 风险</h2>
+  <table>
+    <thead><tr><th>风险</th><th>控制</th></tr></thead>
+    <tbody>
+      <tr><td>提高 maxTurns 增加成本</td><td>只提高 Plan 到 16，预算 0.75；Execute 仍 40 / $2。</td></tr>
+      <tr><td>schema 放宽导致脏计划</td><td>只容忍 confidence 位置；必填字段与 evidence 结构仍严格校验，归一化后才落库。</td></tr>
+      <tr><td>接受 error_max_turns 的 structured</td><td>只接受已通过 outputFormat schema 的输出；无 structured 仍失败。</td></tr>
+      <tr><td>CLAUDE.md/hooks 增加探索</td><td>prompt 明确限制读取范围；这是“像本地 Claude Code”的预期行为，不关闭设置源。</td></tr>
+    </tbody>
+  </table>
+
+  <footer>
+    证据来自本机 DevPilot SQLite：<code>agent_tasks</code> / <code>task_logs</code>；
+    相关代码：<code>packages/core/src/task-manager.ts</code>、
+    <code>packages/agent/src/schemas/fix-plan.ts</code>、
+    <code>packages/agent/src/runtime.ts</code>。
+  </footer>
+</main>
+</body>
+</html>

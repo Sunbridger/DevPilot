@@ -1,0 +1,15 @@
+{
+  "name": "@devpilot/agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.332"
+  },
+  "devDependencies": {
+    "ajv": "^8.17.1"
+  }
+}

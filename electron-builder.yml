@@ -1,0 +1,26 @@
+appId: com.devpilot.app
+productName: DevPilot
+directories:
+  output: release
+files:
+  - apps/desktop/out/**
+  - apps/worker/dist/**
+  - package.json
+asar: true
+asarUnpack:
+  - "**/node_modules/@anthropic-ai/claude-agent-sdk/**"
+  - "**/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/**"
+  - "**/node_modules/better-sqlite3/**"
+extraResources:
+  - from: apps/worker/dist
+    to: apps/worker/dist
+mac:
+  icon: resources/icon.icns
+  target:
+    - target: dmg
+      arch:
+        - arm64
+  category: public.app-category.developer-tools
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false

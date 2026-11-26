@@ -1,0 +1,11 @@
+node_modules/
+dist/
+out/
+build/
+artifacts/
+.superpowers/
+*.log
+.DS_Store
+*.tsbuildinfo
+release/
+.claude/.cc-writes/

@@ -1,0 +1,16 @@
+{
+  "name": "@devpilot/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@devpilot/db": "*",
+    "@devpilot/git": "*",
+    "@devpilot/shared": "*",
+    "@devpilot/agent": "*",
+    "@devpilot/core": "*"
+  }
+}
