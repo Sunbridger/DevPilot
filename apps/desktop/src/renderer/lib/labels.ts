@@ -1,0 +1,46 @@
+import type { IssueStage } from "@devpilot/shared";
+import type { TaskStatus } from "./types.ts";
+
+export const STAGE_LABEL: Record<IssueStage, string> = {
+  todo: "待处理",
+  plan_review: "方案待审",
+  executing: "修复中",
+  verifying: "自测中",
+  completed: "已完成",
+  failed: "失败",
+};
+
+export const TASK_LABEL: Record<TaskStatus, string> = {
+  QUEUED: "排队中",
+  PREPARING: "准备工作区",
+  PLANNING: "生成方案",
+  PLAN_REVIEW: "等待审批",
+  EXECUTING: "修复中",
+  VERIFYING: "自测中",
+  COMPLETED: "已完成",
+  FAILED: "失败",
+  CANCELLED: "已取消",
+};
+
+export const STEP_LABEL: Record<string, string> = {
+  FETCH_ISSUE: "读取问题",
+  RESOLVE_PROJECT: "解析项目",
+  CREATE_WORKTREE: "创建工作区",
+  INSTALL_DEPS: "安装依赖",
+  RUN_PLAN: "生成方案",
+  RUN_EXECUTE: "修改代码",
+  BASELINE_TESTS: "基线测试",
+  RUN_TESTS: "运行测试",
+  VERIFY_TESTS: "验证测试",
+  COLLECT_DIFF: "收集改动",
+  WRITE_REPORT: "写入报告",
+};
+
+export const FLOW_STEPS: Array<{ key: string; label: string }> = [
+  { key: "issue", label: "问题" },
+  { key: "plan", label: "方案" },
+  { key: "approval", label: "审批" },
+  { key: "fix", label: "修复" },
+  { key: "verify", label: "自测" },
+  { key: "done", label: "完成" },
+];

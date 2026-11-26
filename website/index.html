@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DevPilot — 从 Issue 到 Diff 的本地修复闭环</title>
+    <meta
+      name="description"
+      content="DevPilot 是 macOS 本地 AI 修复工具：问题、独立 worktree、Claude 方案、人工审批、改代码、测试与 diff，全部收进一条可审查的运行。"
+    />
+    <meta name="theme-color" content="#f7f4ed" />
+    <link rel="canonical" href="https://sunbridger.github.io/devpilot/" />
+    <link rel="icon" href="assets/icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="DevPilot — 从 Issue 到 Diff 的本地修复闭环" />
+    <meta
+      property="og:description"
+      content="把问题、worktree、方案、审批、执行、测试与 diff 收进一个本地桌面应用。"
+    />
+    <meta property="og:url" content="https://sunbridger.github.io/devpilot/" />
+    <meta
+      property="og:image"
+      content="https://sunbridger.github.io/devpilot/assets/detail.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="DevPilot — 从 Issue 到 Diff 的本地修复闭环"
+    />
+    <meta
+      name="twitter:description"
+      content="macOS 本地 AI 修复工具：方案先审批，改动有日志，修完跑测试。"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body id="top">
+    <a class="skip-link" href="#main">跳到正文</a>
+
+    <header class="site-header">
+      <div class="wrap header-inner">
+        <a class="brand" href="#top" aria-label="DevPilot 首页">
+          <img src="assets/icon.png" alt="" width="28" height="28" />
+          <span>DevPilot</span>
+        </a>
+        <nav class="site-nav" id="site-nav" aria-label="主导航">
+          <a href="#why">为什么</a>
+          <a href="#flow">流程</a>
+          <a href="#features">功能</a>
+          <a href="#gallery">界面</a>
+          <a href="#guide">上手</a>
+          <a href="#security">安全</a>
+          <a href="#faq">FAQ</a>
+        </nav>
+        <div class="header-actions">
+          <a
+            class="icon-link"
+            href="https://github.com/Sunbridger/devpilot"
+            target="_blank"
+            rel="noopener"
+            aria-label="在 GitHub 查看源码"
+          >
+            <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.55v-2.13c-3.2.7-3.87-1.37-3.87-1.37-.52-1.33-1.28-1.68-1.28-1.68-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.75 2.69 1.25 3.34.95.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.18-3.08-.12-.29-.51-1.46.11-3.04 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 2.87-.39c.97 0 1.95.13 2.87.39 2.19-1.49 3.15-1.18 3.15-1.18.62 1.58.23 2.75.11 3.04.73.8 1.18 1.83 1.18 3.08 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.66.79.55A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"
+              />
+            </svg>
+          </a>
+          <a class="btn btn-primary btn-small" href="#download">下载</a>
+          <button
+            class="nav-toggle"
+            type="button"
+            aria-label="打开导航"
+            aria-expanded="false"
+            aria-controls="site-nav"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path
+                d="M4 7h16M4 12h16M4 17h16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <div class="wrap hero-grid">
+          <div class="hero-copy reveal">
+            <p class="eyebrow"><span class="dot"></span>macOS · 本地 AI 修复工具 · 源码公开</p>
+            <h1>从 Issue 到 Diff，<br /><span class="mark">一条修复闭环。</span></h1>
+            <p class="lead">
+              DevPilot 把问题、独立 worktree、Claude 方案、人工审批、改代码、测试和 diff
+              收进一个本地桌面应用。每一步有记录，每次改动都能审。
+            </p>
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="https://github.com/Sunbridger/devpilot/releases/latest">
+                <svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">
+                  <path
+                    d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                下载 macOS 版
+              </a>
+              <a class="btn btn-ghost" href="#flow">看它怎么工作 <span aria-hidden="true">→</span></a>
+            </div>
+            <p class="meta">Apple Silicon · 未签名构建 · 数据留在本机</p>
+          </div>
+
+          <div class="hero-visual reveal">
+            <figure class="window">
+              <div class="window-bar">
+                <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="window-title">DevPilot — 修复运行</span>
+              </div>
+              <img
+                src="assets/detail.png"
+                alt="DevPilot 问题详情：六步修复进度、成本与 token、改动 diff"
+                width="2720"
+                height="1560"
+                fetchpriority="high"
+              />
+            </figure>
+            <div class="shot-meta"><span>六步进度 · 成本与 token · patch</span><span>已完成</span></div>
+          </div>
+        </div>
+
+        <div class="wrap">
+          <ul class="strip reveal" aria-label="产品能力">
+            <li>问题闭环</li>
+            <li>人工审批</li>
+            <li>Worktree</li>
+            <li>执行日志</li>
+            <li>测试与 Diff</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="section problem" id="why">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="section-label">01 / 问题</p>
+            <h2>修复一个问题，要开五个窗口。</h2>
+            <p class="section-lead">
+              错误在 Sentry，讨论在聊天，代码在编辑器，命令在终端，方案在你脑子里。
+              AI 能写代码之后，问题变成了：它到底改了什么？有没有跑过测试？谁来批准？
+            </p>
+          </div>
+
+          <div class="pain-grid">
+            <article class="pain reveal">
+              <p class="pain-num">01</p>
+              <div class="pain-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v5M12 16h.01" />
+                </svg>
+              </div>
+              <h3>上下文散在四处</h3>
+              <p>报错、堆栈、项目、复现路径各在不同工具里。开始修之前，先花十分钟拼上下文。</p>
+            </article>
+            <article class="pain reveal">
+              <p class="pain-num">02</p>
+              <div class="pain-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 17V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z" />
+                  <path d="m8 9 2.5 2.5L8 14M13 14h3" />
+                </svg>
+              </div>
+              <h3>AI 改了，但看不清</h3>
+              <p>一口气改十个文件，没有方案、没有边界、没有审批。最后只能对着 diff 猜它做了什么。</p>
+            </article>
+            <article class="pain reveal">
+              <p class="pain-num">03</p>
+              <div class="pain-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M9 11l3 3 8-8" />
+                  <path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8" />
+                </svg>
+              </div>
+              <h3>测试有没有跑，没人知道</h3>
+              <p>改动完成不等于修复完成。基线是什么、测试退出码是多少、下一次怎么复现，都该留下记录。</p>
+            </article>
+          </div>
+
+          <p class="problem-close reveal">
+            DevPilot 不接管你的开发流程。它把一次修复拆成可检查的步骤，每一步都停下来给你看。
+          </p>
+        </div>
+      </section>
+
+      <section class="section flow-section" id="flow">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="section-label">02 / 流程</p>
+            <h2>六步，每一步都有出口。</h2>
+            <p class="section-lead">
+              状态机是硬约束，不是提示词建议。任何一步失败或取消，都不会悄悄进入下一步。
+            </p>
+          </div>
+
+          <ol class="flow">
+            <li class="flow-step reveal">
+              <span class="flow-index">01</span>
+              <div>
+                <h3>问题</h3>
+                <p>记录标题、严重度、来源、堆栈，绑定到项目。没有项目的问题不能开始修复。</p>
+              </div>
+              <span class="flow-tag">输入</span>
+            </li>
+            <li class="flow-step reveal">
+              <span class="flow-index">02</span>
+              <div>
+                <h3>准备</h3>
+                <p>可选独立 worktree，分支 <code>devpilot/&lt;taskId&gt;</code>；也可以直接在项目工作区运行。</p>
+              </div>
+              <span class="flow-tag">隔离</span>
+            </li>
+            <li class="flow-step reveal">
+              <span class="flow-index">03</span>
+              <div>
+                <h3>方案</h3>
+                <p>只读 Agent 读代码，产出根因、证据、拟改文件、步骤与测试计划，落库等待审批。</p>
+              </div>
+              <span class="flow-tag">只读</span>
+            </li>
+            <li class="flow-step reveal">
+              <span class="flow-index">04</span>
+              <div>
+                <h3>审批</h3>
+                <p>人工批准后才进入执行；驳回回到规划。审批这一步不能被跳过。</p>
+              </div>
+              <span class="flow-tag">人工</span>
+            </li>
+            <li class="flow-step reveal">
+              <span class="flow-index">05</span>
+              <div>
+                <h3>修复</h3>
+                <p>Agent 在路径守卫与项目权限内改代码。日志、工具调用、成本与 token 实时可见。</p>
+              </div>
+              <span class="flow-tag">执行</span>
+            </li>
+            <li class="flow-step reveal">
+              <span class="flow-index">06</span>
+              <div>
+                <h3>自测与 Diff</h3>
+                <p>运行项目 test 命令；完成后采集改动。通过查看 patch 决定下一步，而不是直接合并。</p>
+              </div>
+              <span class="flow-tag">验证</span>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section features" id="features">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="section-label">03 / 功能</p>
+            <h2>不只是让 AI 改代码。</h2>
+            <p class="section-lead">把修复过程变成可以审、可以查、可以重跑的一条运行。</p>
+          </div>
+
+          <article class="feature reveal">
+            <div class="feature-copy">
+              <p class="feature-tag">方案先行</p>
+              <h3>先看方案，再让它动手。</h3>
+              <p>
+                规划会话只有 Read / Grep / Glob，没有 Bash、Edit、Write。
+                方案必须给出根因、证据文件与行号、拟改文件、步骤、测试计划和风险。
+              </p>
+              <ul class="checks">
+                <li>结构化 Plan 落库，审批记录可追溯</li>
+                <li>方案不对就驳回，重新规划而不是硬改</li>
+                <li>Plan 会话无写权限，减少“先改了再说”</li>
+              </ul>
+            </div>
+            <figure class="shot">
+              <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+              <img src="assets/plan.png" alt="DevPilot 的结构化修复方案：根因、证据文件、拟改文件与步骤" width="2720" height="1560" loading="lazy" />
+              <figcaption>根因 · 证据 · 拟改文件 · 测试计划</figcaption>
+            </figure>
+          </article>
+
+          <article class="feature reverse reveal">
+            <div class="feature-copy">
+              <p class="feature-tag">过程可见</p>
+              <h3>每一步的日志、成本和 token。</h3>
+              <p>
+                六个步骤分别记录自己的 Agent 消息、工具调用与错误。卡片标题右侧显示该步成本与
+                token，运行顶部显示整条任务累计；日志可以内联看，也可以全屏展开。
+              </p>
+              <ul class="checks">
+                <li>状态行不混进 Agent 日志，只保留真实执行输出</li>
+                <li>支持 DeepSeek 等兼容端点的 token 估算</li>
+                <li>失败步骤保留堆栈与错误，不吞日志</li>
+              </ul>
+            </div>
+            <figure class="shot">
+              <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+              <img src="assets/logs.png" alt="DevPilot 修复步骤的执行日志、工具调用与成本" width="2720" height="1560" loading="lazy" />
+              <figcaption>修复步骤 · 执行日志 · 15 条工具调用</figcaption>
+            </figure>
+          </article>
+
+          <article class="feature reveal">
+            <div class="feature-copy">
+              <p class="feature-tag">权限跟项目走</p>
+              <h3>Bash、联网、Worktree，按项目决定。</h3>
+              <p>
+                每个项目独立配置 Agent 能力。文件工具始终有路径守卫和工作目录限制，
+                git 只允许只读子命令，凭据路径由钩子拦截。没有需要时，不必给 Bash。
+              </p>
+              <ul class="checks">
+                <li>默认只开 Read / Edit / Write / Grep / Glob</li>
+                <li>关闭联网时拦截常见联网命令</li>
+                <li>不 commit、不 push、不 merge、不 checkout 用户分支</li>
+              </ul>
+            </div>
+            <figure class="shot">
+              <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+              <img src="assets/projects.png" alt="DevPilot 项目页：仓库路径、默认分支与 Bash、联网、Worktree 权限" width="2720" height="1560" loading="lazy" />
+              <figcaption>项目级权限 · Bash / 联网 / Worktree</figcaption>
+            </figure>
+          </article>
+
+          <article class="feature reverse reveal">
+            <div class="feature-copy">
+              <p class="feature-tag">修完能审</p>
+              <h3>测试退出码和 patch 一起交付。</h3>
+              <p>
+                修复完成后运行项目配置的 <code>test</code> 命令，只以改动后的退出码判定成败；
+                基线结果只记录和展示。改动按文件折叠展示，也可以一键复制完整 patch。
+              </p>
+              <ul class="checks">
+                <li>每个任务记录 baseline、verify 与 diff</li>
+                <li>失败可重试；完成的问题不会重复“重新修复”</li>
+                <li>问题详情里保留当前运行的完整轨迹</li>
+              </ul>
+            </div>
+            <figure class="shot">
+              <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+              <img src="assets/issues.png" alt="DevPilot 问题列表：状态、标识、严重度、项目与最近出现时间" width="2720" height="1560" loading="lazy" />
+              <figcaption>问题列表 · 状态与项目</figcaption>
+            </figure>
+          </article>
+        </div>
+      </section>
+
+      <section class="section gallery-section" id="gallery">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="section-label">04 / 界面</p>
+            <h2>一条运行，六个切面。</h2>
+            <p class="section-lead">点击任意截图放大查看。</p>
+          </div>
+
+          <div class="gallery">
+            <figure class="gallery-item reveal">
+              <img src="assets/detail.png" alt="问题详情与六步进度" width="2720" height="1560" loading="lazy" />
+              <figcaption>六步进度 · 完成与 patch</figcaption>
+            </figure>
+            <figure class="gallery-item reveal">
+              <img src="assets/plan.png" alt="方案步骤的结构化修复计划" width="2720" height="1560" loading="lazy" />
+              <figcaption>方案 · 根因与证据</figcaption>
+            </figure>
+            <figure class="gallery-item reveal">
+              <img src="assets/logs.png" alt="执行日志与工具调用" width="2720" height="1560" loading="lazy" />
+              <figcaption>修复 · 执行日志</figcaption>
+            </figure>
+            <figure class="gallery-item reveal">
+              <img src="assets/issues.png" alt="问题列表" width="2720" height="1560" loading="lazy" />
+              <figcaption>问题 · 状态与筛选</figcaption>
+            </figure>
+            <figure class="gallery-item reveal">
+              <img src="assets/projects.png" alt="项目与 Agent 权限" width="2720" height="1560" loading="lazy" />
+              <figcaption>项目 · 权限配置</figcaption>
+            </figure>
+            <figure class="gallery-item reveal">
+              <img src="assets/model.png" alt="模型设置" width="2720" height="1560" loading="lazy" />
+              <figcaption>模型 · 本地凭据</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section class="section guide" id="guide">
+        <div class="wrap guide-wrap">
+          <div class="section-head reveal">
+            <p class="section-label">05 / 上手</p>
+            <h2>第一次打开，照着点。</h2>
+            <p class="section-lead">
+              仅支持 macOS Apple Silicon。构建未签名，首次打开需要右键 → 打开。
+            </p>
+          </div>
+
+          <div class="guide-grid">
+            <article class="guide-step reveal">
+              <span class="guide-index">01</span>
+              <h3>下载并打开</h3>
+              <p>从 GitHub Releases 下载 DMG。未签名构建不会双击直接打开，右键选择“打开”即可。</p>
+            </article>
+            <article class="guide-step reveal">
+              <span class="guide-index">02</span>
+              <h3>注册项目</h3>
+              <p>填项目路径、默认分支和 test 命令。项目配置决定 Agent 能否使用 Bash、联网和 Worktree。</p>
+            </article>
+            <article class="guide-step reveal">
+              <span class="guide-index">03</span>
+              <h3>配置模型</h3>
+              <p>设置 → 模型，填 Base URL、API Key 与模型名。可接 Anthropic，也可接 DeepSeek 兼容端点；凭据只存本机。</p>
+            </article>
+            <article class="guide-step reveal">
+              <span class="guide-index">04</span>
+              <h3>新建问题</h3>
+              <p>绑定项目，写清标题、复现与堆栈。点击修复，DevPilot 会在后台创建独立运行。</p>
+            </article>
+            <article class="guide-step reveal">
+              <span class="guide-index">05</span>
+              <h3>审批、观察、验收</h3>
+              <p>先审方案，再让它执行。跑完看测试退出码和 patch，决定合入、重试，还是继续排查。</p>
+            </article>
+          </div>
+
+          <div class="callout reveal">
+            <strong>发布与更新</strong>
+            <p>
+              应用内「设置 → 关于 → 检查更新」读取 GitHub Releases。
+              仓库还没有发布 Release 时会显示“尚未创建 Release”；发布带版本号的 Release 后即可比较版本。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section security" id="security">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="section-label">06 / 安全与边界</p>
+            <h2>能力有边界，改动有审批。</h2>
+            <p class="section-lead">
+              DevPilot 是本地工具，不是远程 CI。它不替你合并，也不把代码上传到自己的服务。
+            </p>
+          </div>
+
+          <div class="principle-grid">
+            <article class="principle reveal">
+              <h3>人工审批是硬门槛</h3>
+              <p>Plan 生成后必须人工批准才会执行。驳回回到规划，状态机没有绕过审批的边。</p>
+            </article>
+            <article class="principle reveal">
+              <h3>工具面最小化</h3>
+              <p>默认只有文件工具；Bash 与联网是项目级开关。git 只允许只读命令，凭据路径会被拦截。</p>
+            </article>
+            <article class="principle reveal">
+              <h3>改动留在工作区</h3>
+              <p>Agent 不 commit、不 push、不 checkout 你的分支。修复结束给你 diff，由你决定下一步。</p>
+            </article>
+            <article class="principle reveal">
+              <h3>数据只在本机</h3>
+              <p>问题和运行记录存本地 SQLite，Agent 只连你配置的模型端点。没有账户体系，没有遥测。</p>
+            </article>
+          </div>
+
+          <div class="security-note reveal">
+            <p>
+              <strong>需要知道：</strong>DevPilot 不使用 OS 级沙箱，权限来自工具白名单、路径守卫和钩子拦截；
+              API Key 以明文保存在本机 SQLite；首次启动的示例数据可以在设置里一键移除。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section faq" id="faq">
+        <div class="wrap faq-wrap">
+          <div class="section-head reveal">
+            <p class="section-label">07 / FAQ</p>
+            <h2>常见问题。</h2>
+          </div>
+
+          <div class="faq-list">
+            <details class="reveal">
+              <summary>收费吗？</summary>
+              <p>应用本身免费，源码公开。模型调用费用由你的 API 服务商收取，DevPilot 只在本地记录估算成本。</p>
+            </details>
+            <details class="reveal">
+              <summary>支持 Intel Mac、Windows 或 Linux 吗？</summary>
+              <p>目前只发布 macOS arm64。Intel、Windows 和 Linux 都不在支持范围内。</p>
+            </details>
+            <details class="reveal">
+              <summary>一定要用 Anthropic 吗？</summary>
+              <p>不一定。设置里可以配置 Anthropic 或兼容端点，例如 DeepSeek 的 Anthropic 兼容接口；不同模型可以使用不同的 token 计费估算。</p>
+            </details>
+            <details class="reveal">
+              <summary>Agent 会自己 commit 或 push 吗？</summary>
+              <p>不会。Agent 只在任务工作区里改代码；合并、提交和推送都由你完成。执行完成后展示 diff 与测试结果。</p>
+            </details>
+            <details class="reveal">
+              <summary>有系统级沙箱吗？</summary>
+              <p>没有。DevPilot 通过工具白名单、路径守卫、凭据路径钩子和只读 git 命令限制 Agent。Bash 与联网需要按项目显式开启。</p>
+            </details>
+            <details class="reveal">
+              <summary>API Key 存在哪里？</summary>
+              <p>本机 SQLite，明文保存，不会上传到 DevPilot 的任何服务。也可以在设置里清空，回退到环境变量。</p>
+            </details>
+            <details class="reveal">
+              <summary>为什么“检查更新”说发布仓库尚未创建 Release？</summary>
+              <p>检查更新读取的是 GitHub Releases，而不是仓库里的代码。仓库还没有发布 Release，或 Release 还没有版本 tag 时，就会显示这句话。发布带 tag 的 Release 后再检查即可。</p>
+            </details>
+            <details class="reveal">
+              <summary>第一次打开提示“无法验证开发者”怎么办？</summary>
+              <p>构建未签名。在 Finder 里右键应用图标，选择“打开”，再确认一次即可。</p>
+            </details>
+            <details class="reveal">
+              <summary>为什么修复成功的问题没有“重新修复”？</summary>
+              <p>一个问题的修复闭环只跑一次。需要重新处理时，新建一个问题，而不是复用已完成任务的运行记录。</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section class="cta" id="download">
+        <div class="wrap cta-inner reveal">
+          <p class="section-label">现在试试</p>
+          <h2>把下一次修复，<br />变成一条可审的轨迹。</h2>
+          <p class="cta-lead">
+            下载 DevPilot，注册一个项目，从一条真实 issue 开始。方案先给你看，代码再由 Agent 改。
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary btn-on-dark" href="https://github.com/Sunbridger/devpilot/releases/latest">
+              下载 macOS 版
+            </a>
+            <a class="btn btn-ghost btn-ghost-dark" href="https://github.com/Sunbridger/devpilot" target="_blank" rel="noopener">
+              在 GitHub 查看源码
+            </a>
+          </div>
+          <p class="meta meta-dark">v0.1.0 · 未签名构建 · 仅 Apple Silicon</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <img src="assets/icon.png" alt="" width="24" height="24" />
+          <span>DevPilot © <span data-year>2026</span> Sunbridger</span>
+        </div>
+        <nav class="footer-links" aria-label="页脚">
+          <a href="https://github.com/Sunbridger/devpilot" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/Sunbridger/devpilot/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/Sunbridger/devpilot/issues" target="_blank" rel="noopener">Issues</a>
+        </nav>
+        <p class="footer-meta">Built with Electron, React and TypeScript.</p>
+      </div>
+    </footer>
+
+    <div class="lightbox" id="lightbox" hidden>
+      <button class="lightbox-close" type="button" aria-label="关闭大图">×</button>
+      <figure>
+        <img id="lightbox-image" alt="" />
+        <figcaption id="lightbox-caption"></figcaption>
+      </figure>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>

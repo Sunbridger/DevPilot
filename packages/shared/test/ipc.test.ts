@@ -1,0 +1,52 @@
+import { describe, it, expect } from "vitest";
+import { IpcRequestSchema, parseRpcLine, encodeRpc } from "../src/index.ts";
+
+describe("ipc contract", () => {
+  it("rejects an unknown channel", () => {
+    expect(IpcRequestSchema.safeParse({ ch: "nope" }).success).toBe(false);
+  });
+
+  it("applies the default list limit", () => {
+    const parsed = IpcRequestSchema.parse({ ch: "issues.list", args: {} });
+    expect(parsed).toMatchObject({ ch: "issues.list", args: { limit: 200 } });
+  });
+
+  it("rejects a limit above the UI cap", () => {
+    expect(
+      IpcRequestSchema.safeParse({ ch: "issues.list", args: { limit: 5000 } })
+        .success,
+    ).toBe(false);
+  });
+
+  it("accepts an enqueue that resolves the project from the binding", () => {
+    expect(
+      IpcRequestSchema.safeParse({ ch: "tasks.enqueue", args: { issueId: "i1" } })
+        .success,
+    ).toBe(true);
+  });
+
+  it("rejects a malformed enqueue", () => {
+    expect(
+      IpcRequestSchema.safeParse({ ch: "tasks.enqueue", args: { projectId: "p1" } })
+        .success,
+    ).toBe(false);
+  });
+});
+
+describe("rpc framing", () => {
+  it("round-trips one message per line", () => {
+    const line = encodeRpc({ kind: "call", id: 7, ch: "ping", args: {} });
+    expect(line.endsWith("\n")).toBe(true);
+    expect(parseRpcLine(line)).toEqual({
+      kind: "call",
+      id: 7,
+      ch: "ping",
+      args: {},
+    });
+  });
+
+  it("returns null for junk instead of throwing", () => {
+    expect(parseRpcLine("not json")).toBeNull();
+    expect(parseRpcLine('{"kind":"nope"}')).toBeNull();
+  });
+});

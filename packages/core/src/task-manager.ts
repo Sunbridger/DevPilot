@@ -1,0 +1,628 @@
+import { createHash, randomUUID } from "node:crypto";
+import { join } from "node:path";
+import { transition } from "./transition.ts";
+import type { TaskStatus, TaskStep } from "./status.ts";
+import type {
+  Lease,
+  Result,
+  TaskManager,
+  TaskManagerDeps,
+  TaskView,
+} from "./ports.ts";
+
+/**
+ * 覆盖最长单步（Execute 超时 30 分钟）。
+ * 代价：崩溃后最多 31 分钟才能被接管；Task 6 引入心跳后续租后再缩短。
+ */
+const LEASE_TTL_MS = 31 * 60_000;
+
+function sha(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function planPrompt(issue: { title: string; descriptionMd: string } | null): string {
+  return [
+    "你是 DevPilot 的修复规划器，只读分析，禁止修改文件。",
+    `问题：${issue?.title ?? "unknown"}`,
+    issue?.descriptionMd ?? "",
+    "输出必须严格符合 FixPlan JSON schema，形状如下：",
+    JSON.stringify(
+      {
+        summary: "string",
+        rootCause: {
+          statement: "string",
+          evidence: [{ file: "string", line: 1, why: "string" }],
+          confidence: "high | medium | low",
+        },
+        files: [{ path: "string", reason: "string" }],
+        steps: [{ order: 1, description: "string" }],
+        testPlan: ["string"],
+        risks: ["string"],
+      },
+      null,
+      2,
+    ),
+    "confidence 只能放在 rootCause 内，不要放到顶层。",
+    "缺失文件/文档类问题：最多读 5 个直接相关文件，不做全仓扫描；evidence 可以指向预期路径和已检查的关键文件。",
+    "不要读取 node_modules、spikes、release。",
+    "尽量在 4 个 turn 内产出计划，计划保持简短。",
+    "不确定的内容标为低置信度，不要编造。",
+  ].join("\n");
+}
+
+function normalizePlan(
+  structured: unknown,
+): Record<string, unknown> | null {
+  if (!structured || typeof structured !== "object") return null;
+  const plan = structured as Record<string, unknown>;
+  const rootCause = plan.rootCause;
+  if (!rootCause || typeof rootCause !== "object") return null;
+
+  const cause = rootCause as Record<string, unknown>;
+  const raw = cause.confidence ?? plan.confidence;
+  const confidence =
+    raw === "high" || raw === "medium" || raw === "low" ? raw : "low";
+  const normalized: Record<string, unknown> = {
+    ...plan,
+    rootCause: { ...cause, confidence },
+  };
+  delete normalized.confidence;
+  return normalized;
+}
+
+function executePrompt(task: TaskView): string {
+  return [
+    "按已批准的修复计划修改代码。",
+    "计划：",
+    task.planJson ?? "{}",
+    "只修改与该问题直接相关的文件；完成后运行项目测试并报告结果。",
+  ].join("\n");
+}
+
+export function createTaskManager(deps: TaskManagerDeps): TaskManager {
+  const workerId = deps.workerId;
+  const worktreePathOf = (taskId: string) => join(deps.worktreeRoot, taskId);
+
+  async function workspaceOf(task: TaskView) {
+    const project = await deps.projects.get(task.projectId);
+    if (!project) throw new Error("PROJECT_NOT_FOUND");
+    return {
+      project,
+      path: project.useWorktree ? worktreePathOf(task.id) : project.path,
+      permissions: {
+        allowBash: project.allowBash !== false,
+        allowNetwork: project.allowNetwork !== false,
+      },
+    };
+  }
+  const controllers = new Map<string, AbortController>();
+
+  async function notifyTask(
+    task: TaskView,
+    kind: "plan_review" | "completed" | "failed",
+  ): Promise<void> {
+    if (!deps.notifier) return;
+    try {
+      await deps.notifier.notify(
+        {
+          kind,
+          taskId: task.id,
+          issueId: task.issueId,
+          issueTitle: await issueTitle(task.issueId),
+        },
+        deps.now(),
+      );
+    } catch {
+      /* 通知失败不能影响任务状态 */
+    }
+  }
+
+  async function issueTitle(issueId: string): Promise<string> {
+    try {
+      const issue = await deps.issues.get(issueId);
+      return issue?.title ?? "修复任务";
+    } catch {
+      return "修复任务";
+    }
+  }
+
+  async function move(
+    task: TaskView,
+    lease: Lease,
+    to: TaskStatus,
+    step: TaskStep | null,
+  ): Promise<void> {
+    const from = task.status as TaskStatus;
+    const check = transition(from, to);
+    if (!check.ok) throw new Error(`ILLEGAL_TRANSITION: ${from} -> ${to}`);
+    const changed = await deps.tasks.updateFenced(
+      task.id,
+      lease,
+      { status: to, step },
+      deps.now(),
+    );
+    if (changed !== 1) throw new Error("LEASE_LOST");
+    task.status = to;
+    task.step = step;
+    await deps.logs.append(task.id, "status", { status: to, step }, deps.now());
+
+    if (to === "COMPLETED" || to === "FAILED" || to === "CANCELLED") {
+      await deps.tasks.markFinished(task.id, to, deps.now());
+    }
+    if (to === "PLAN_REVIEW") {
+      await notifyTask(task, "plan_review");
+    } else if (to === "COMPLETED") {
+      await notifyTask(task, "completed");
+    } else if (to === "FAILED") {
+      await notifyTask(task, "failed");
+    }
+  }
+
+  async function isCancelRequested(taskId: string): Promise<boolean> {
+    try {
+      return await deps.tasks.isCancelRequested(taskId);
+    } catch {
+      return false;
+    }
+  }
+
+  async function cancelFenced(task: TaskView, lease: Lease): Promise<void> {
+    if (task.status === "CANCELLED" || task.status === "COMPLETED" || task.status === "FAILED") {
+      return;
+    }
+    controllers.get(task.id)?.abort();
+    try {
+      await move(task, lease, "CANCELLED", null);
+    } catch {
+      await deps.tasks.cancelImmediate(task.id, deps.now());
+      await deps.tasks.markFinished(task.id, "CANCELLED", deps.now());
+      await deps.logs.append(task.id, "status", { status: "CANCELLED", step: null }, deps.now());
+    }
+  }
+
+  /** 每个步骤开始前检查取消；返回 true 表示已取消，调用方应立即返回。 */
+  async function checkCancel(task: TaskView, lease: Lease): Promise<boolean> {
+    if (!(await isCancelRequested(task.id))) return false;
+    await cancelFenced(task, lease);
+    return true;
+  }
+
+  async function markFailed(task: TaskView, lease: Lease, error: unknown): Promise<void> {
+    const message = error instanceof Error ? error.message : String(error);
+    if (await isCancelRequested(task.id)) {
+      await cancelFenced(task, lease);
+      return;
+    }
+    try {
+      if (task.status !== "FAILED" && task.status !== "CANCELLED") {
+        await move(task, lease, "FAILED", task.step as TaskStep | null);
+      } else {
+        await deps.tasks.markFinished(task.id, "FAILED", deps.now());
+      }
+    } catch {
+      /* 状态已不可迁移，保留现状供人工处理 */
+    }
+    await deps.logs.append(task.id, "error", { message }, deps.now());
+  }
+
+  async function prepareWorkspace(task: TaskView, lease: Lease): Promise<void> {
+    const project = await deps.projects.get(task.projectId);
+    if (!project) throw new Error("PROJECT_NOT_FOUND");
+
+    if (project.useWorktree) {
+      const worktreePath = worktreePathOf(task.id);
+      const inspection = await deps.git.inspectWorktree(worktreePath);
+      if (inspection.state === "partial") throw new Error("WORKTREE_CONFLICT");
+
+      if (inspection.state === "absent") {
+        const runId = await deps.steps.startStep(
+          task.id,
+          "CREATE_WORKTREE",
+          sha(`worktree:${task.projectId}`),
+          lease,
+          deps.now(),
+        );
+        await deps.git.createWorktree({
+          repoPath: project.path,
+          destPath: worktreePath,
+          branch: `devpilot/${task.id.slice(0, 8)}`,
+          baseRef: project.defaultBranch,
+        });
+        if (runId) {
+          await deps.steps.completeStep(runId, task.id, lease, "{}", deps.now());
+        }
+      }
+    }
+
+    await move(task, lease, "PLANNING", "RUN_PLAN");
+  }
+
+  async function runPlan(task: TaskView, lease: Lease): Promise<void> {
+    if (await checkCancel(task, lease)) return;
+    const { path: worktreePath, permissions } = await workspaceOf(task);
+    const issue = await deps.issues.get(task.issueId);
+    const result = await deps.agent.runAgent(
+      {
+        taskId: task.id,
+        phase: "plan",
+        cwd: worktreePath,
+        prompt: planPrompt(issue),
+        limits: { maxTurns: 16, maxBudgetUsd: 0.75, timeoutMs: 10 * 60_000 },
+        outputSchema: deps.fixPlanSchema,
+        permissions,
+        signal: controllers.get(task.id)?.signal,
+      },
+      async (event) => {
+        await deps.logs.append(task.id, event.kind, event.payload, deps.now());
+      },
+    );
+
+    if (result.costUsd > 0) await deps.tasks.addCost(task.id, result.costUsd);
+    if (await checkCancel(task, lease)) return;
+
+    // structured 已由 SDK 的 outputFormat schema 校验；即使 subtype 是
+    // error_max_turns，只要有合法计划就继续进入审批。
+    const normalized = normalizePlan(result.structured);
+    if (!normalized) {
+      const detail = result.errorMessage ? `: ${result.errorMessage}` : "";
+      throw new Error(`PLAN_FAILED: ${result.subtype}${detail}`);
+    }
+
+    const planJson = JSON.stringify(normalized);
+    await deps.tasks.setPlan(task.id, lease, planJson, deps.now());
+    await deps.approvals.create(
+      {
+        id: deps.newId(),
+        taskId: task.id,
+        gate: "plan",
+        payloadHash: sha(planJson),
+        payload: planJson,
+      },
+      deps.now(),
+    );
+    await move(task, lease, "PLAN_REVIEW", "RUN_PLAN");
+  }
+
+  async function ensureBaseline(
+    task: TaskView,
+    lease: Lease,
+    worktreePath: string,
+  ): Promise<string> {
+    const hash = sha(`baseline:${task.id}`);
+    const existing = await deps.steps.findReusableRun(
+      task.id,
+      "BASELINE_TESTS",
+      hash,
+    );
+    if (existing) return JSON.parse(existing.output).baseTree as string;
+
+    const started = deps.now();
+    const baseline = await deps.commands.run("baseline", {
+      taskId: task.id,
+      cwd: worktreePath,
+    });
+    const durationMs = deps.now() - started;
+    const tree = await deps.git.captureWorktreeTree(worktreePath);
+    const runId = await deps.steps.startStep(
+      task.id,
+      "BASELINE_TESTS",
+      hash,
+      lease,
+      deps.now(),
+    );
+    if (runId) {
+      await deps.steps.completeStep(
+        runId,
+        task.id,
+        lease,
+        JSON.stringify({
+          baseTree: tree,
+          exitCode: baseline.exitCode,
+          output: baseline.output,
+          durationMs,
+        }),
+        deps.now(),
+      );
+    }
+    return tree;
+  }
+
+  async function retryOrFail(task: TaskView, lease: Lease): Promise<void> {
+    if (task.attempt < task.maxAttempts) {
+      await deps.tasks.bumpAttempt(task.id, lease, deps.now());
+      task.attempt += 1;
+      await move(task, lease, "EXECUTING", "RUN_EXECUTE");
+      return;
+    }
+    await move(task, lease, "FAILED", task.step as TaskStep | null);
+  }
+
+  async function finishVerification(task: TaskView, lease: Lease): Promise<void> {
+    if (await checkCancel(task, lease)) return;
+    const { path: worktreePath } = await workspaceOf(task);
+    const started = deps.now();
+    const verify = await deps.commands.run("test", {
+      taskId: task.id,
+      cwd: worktreePath,
+    });
+    const durationMs = deps.now() - started;
+
+    const verifyHash = sha(`verify:${task.id}:${task.attempt}`);
+    const verifyRunId = await deps.steps.startStep(
+      task.id,
+      "VERIFY_TESTS",
+      verifyHash,
+      lease,
+      deps.now(),
+    );
+    if (verifyRunId) {
+      await deps.steps.completeStep(
+        verifyRunId,
+        task.id,
+        lease,
+        JSON.stringify({
+          exitCode: verify.exitCode,
+          output: verify.output,
+          durationMs,
+        }),
+        deps.now(),
+      );
+    }
+
+    if (verify.exitCode !== 0) {
+      await retryOrFail(task, lease);
+      return;
+    }
+
+    const baseline = await deps.steps.getLatestDone(task.id, "BASELINE_TESTS");
+    const baseTree = baseline
+      ? (JSON.parse(baseline.output).baseTree as string)
+      : await deps.git.captureWorktreeTree(worktreePath);
+
+    const { patch, stat } = await deps.git.collectPatch(worktreePath, baseTree);
+
+    // Agent 改 .gitignore 可以把改动从 patch 里藏起来，直接判失败由人复核
+    if (/diff --git a\/\.gitignore b\/\.gitignore/.test(patch)) {
+      await move(task, lease, "FAILED", task.step as TaskStep | null);
+      await deps.logs.append(task.id, "error", { code: "GITIGNORE_MODIFIED" }, deps.now());
+      return;
+    }
+
+    const runId = await deps.steps.startStep(
+      task.id,
+      "COLLECT_DIFF",
+      sha(patch),
+      lease,
+      deps.now(),
+    );
+    if (runId) {
+      await deps.steps.completeStep(
+        runId,
+        task.id,
+        lease,
+        JSON.stringify({ patch, stat }),
+        deps.now(),
+      );
+    }
+    await move(task, lease, "COMPLETED", "WRITE_REPORT");
+  }
+
+  async function executePhase(task: TaskView, lease: Lease): Promise<void> {
+    if (await checkCancel(task, lease)) return;
+    const { path: worktreePath, permissions } = await workspaceOf(task);
+
+    await ensureBaseline(task, lease, worktreePath);
+    if (await checkCancel(task, lease)) return;
+
+    const result = await deps.agent.runAgent(
+      {
+        taskId: task.id,
+        phase: "execute",
+        cwd: worktreePath,
+        prompt: executePrompt(task),
+        limits: { maxTurns: 40, maxBudgetUsd: 2, timeoutMs: 30 * 60_000 },
+        permissions,
+        signal: controllers.get(task.id)?.signal,
+      },
+      async (event) => {
+        await deps.logs.append(task.id, event.kind, event.payload, deps.now());
+      },
+    );
+
+    if (result.costUsd > 0) await deps.tasks.addCost(task.id, result.costUsd);
+    if (await checkCancel(task, lease)) return;
+
+    if (result.subtype !== "success") {
+      await move(task, lease, "FAILED", task.step as TaskStep | null);
+      await deps.logs.append(
+        task.id,
+        "error",
+        { code: "AGENT_SESSION_FAILED", subtype: result.subtype },
+        deps.now(),
+      );
+      return;
+    }
+
+    await move(task, lease, "VERIFYING", "VERIFY_TESTS");
+    await finishVerification(task, lease);
+  }
+
+  async function runOnce(taskId: string) {
+    const lease = await deps.tasks.acquireLease(
+      taskId,
+      workerId,
+      LEASE_TTL_MS,
+      deps.now(),
+    );
+    if (!lease) {
+      const current = await deps.tasks.get(taskId);
+      return { status: current?.status ?? "UNKNOWN", step: current?.step ?? null };
+    }
+
+    let heartbeat: NodeJS.Timeout | null = null;
+    if (deps.heartbeatMs && deps.heartbeatMs > 0) {
+      heartbeat = setInterval(() => {
+        void deps.tasks
+          .renewLease(taskId, lease, LEASE_TTL_MS, deps.now())
+          .then((renewed) => {
+            if (!renewed && heartbeat) {
+              clearInterval(heartbeat);
+              heartbeat = null;
+            }
+          })
+          .catch(() => {
+            /* 续租失败由后续 fenced 写入兜底 */
+          });
+      }, deps.heartbeatMs);
+    }
+
+    const controller = new AbortController();
+    controllers.set(taskId, controller);
+
+    try {
+      await deps.steps.abandonStaleRuns(taskId, lease, deps.now());
+      const task = await deps.tasks.get(taskId);
+      if (!task) throw new Error("TASK_NOT_FOUND");
+
+      if (task.status === "QUEUED") {
+        await deps.tasks.markStarted(taskId, deps.now());
+      }
+
+      if (await checkCancel(task, lease)) {
+        return { status: "CANCELLED", step: null };
+      }
+
+      switch (task.status as TaskStatus) {
+        case "QUEUED":
+          await move(task, lease, "PREPARING", "RESOLVE_PROJECT");
+          break;
+        case "PREPARING":
+          await prepareWorkspace(task, lease);
+          await runPlan(task, lease);
+          break;
+        case "PLANNING":
+          // 规划阶段崩溃 / 计划被驳回后重新规划
+          await runPlan(task, lease);
+          break;
+        case "EXECUTING":
+          await executePhase(task, lease);
+          break;
+        case "VERIFYING":
+          // 验证阶段崩溃：工作区与基线都在，直接重跑判定
+          await finishVerification(task, lease);
+          break;
+        default:
+          break;
+      }
+    } catch (err) {
+      const current = await deps.tasks.get(taskId);
+      if (current) await markFailed(current, lease, err);
+    } finally {
+      controllers.delete(taskId);
+      if (heartbeat) clearInterval(heartbeat);
+      await deps.tasks.releaseLease(taskId, lease);
+    }
+
+    const after = await deps.tasks.get(taskId);
+    return { status: after?.status ?? "UNKNOWN", step: after?.step ?? null };
+  }
+
+  async function decideApproval(
+    taskId: string,
+    approvalId: string,
+    decision: "approved" | "rejected",
+    comment: string | null,
+    patch?: Record<string, unknown>,
+  ): Promise<Result> {
+    const approval = await deps.approvals.get(approvalId);
+    if (!approval || approval.taskId !== taskId) {
+      return { ok: false, error: "NO_APPROVAL" };
+    }
+    const task = await deps.tasks.get(taskId);
+    if (!task) return { ok: false, error: "TASK_NOT_FOUND" };
+
+    // 幂等：决定已落库但状态没推进（崩溃/租约丢失）时，只补推进状态
+    const alreadyDecided = approval.status === decision;
+    if (!alreadyDecided && approval.status !== "pending") {
+      return { ok: false, error: "ALREADY_DECIDED" };
+    }
+    if (task.status !== "PLAN_REVIEW") {
+      return { ok: true };
+    }
+
+    const lease = await deps.tasks.acquireLease(
+      taskId,
+      workerId,
+      LEASE_TTL_MS,
+      deps.now(),
+    );
+    if (!lease) return { ok: false, error: "LEASE_BUSY" };
+
+    try {
+      if (!alreadyDecided) {
+        const decided = await deps.approvals.decide(
+          approvalId,
+          decision,
+          comment,
+          deps.now(),
+        );
+        if (!decided) return { ok: false, error: "ALREADY_DECIDED" };
+      }
+
+      if (decision === "approved") {
+        if (patch) {
+          const merged = { ...JSON.parse(approval.payload), ...patch };
+          await deps.tasks.setPlan(taskId, lease, JSON.stringify(merged), deps.now());
+        }
+        await move(task, lease, "EXECUTING", "BASELINE_TESTS");
+      } else {
+        await move(task, lease, "PLANNING", "RUN_PLAN");
+      }
+      return { ok: true };
+    } finally {
+      await deps.tasks.releaseLease(taskId, lease);
+    }
+  }
+
+  async function cancel(taskId: string): Promise<Result> {
+    const task = await deps.tasks.get(taskId);
+    if (!task) return { ok: false, error: "TASK_NOT_FOUND" };
+    if (task.status === "COMPLETED" || task.status === "FAILED" || task.status === "CANCELLED") {
+      return { ok: false, error: "ALREADY_TERMINAL" };
+    }
+
+    controllers.get(taskId)?.abort();
+
+    if (task.status === "QUEUED" || task.status === "PLAN_REVIEW") {
+      const cancelled = await deps.tasks.cancelImmediate(taskId, deps.now());
+      if (!cancelled) return { ok: false, error: "CANCEL_FAILED" };
+      await deps.tasks.markFinished(taskId, "CANCELLED", deps.now());
+      await deps.logs.append(taskId, "status", { status: "CANCELLED", step: null }, deps.now());
+      return { ok: true };
+    }
+
+    const requested = await deps.tasks.requestCancel(taskId, deps.now());
+    if (!requested) return { ok: false, error: "CANCEL_FAILED" };
+    await deps.logs.append(taskId, "cancel_requested", { taskId }, deps.now());
+    return { ok: true };
+  }
+
+  async function enqueue(input: { issueId: string; projectId: string }) {
+    const id = randomUUID();
+    await deps.tasks.create(
+      { id, issueId: input.issueId, projectId: input.projectId },
+      deps.now(),
+    );
+    return { id };
+  }
+
+  return {
+    enqueue,
+    runOnce,
+    approvePlan: (taskId, approvalId, patch) =>
+      decideApproval(taskId, approvalId, "approved", null, patch),
+    rejectPlan: (taskId, approvalId, reason) =>
+      decideApproval(taskId, approvalId, "rejected", reason),
+    cancel,
+  };
+}
