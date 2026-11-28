@@ -183,6 +183,20 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
   }),
 
   z.object({
+    ch: z.literal("tasks.mergeTargets"),
+    args: z.object({ taskId: z.string().min(1) }),
+  }),
+
+  z.object({
+    ch: z.literal("tasks.merge"),
+    args: z.object({
+      taskId: z.string().min(1),
+      targetBranch: z.string().trim().min(1).max(200),
+      removeWorktree: z.boolean().default(true),
+    }),
+  }),
+
+  z.object({
     ch: z.literal("tasks.approvePlan"),
     args: z.object({
       taskId: z.string().min(1),

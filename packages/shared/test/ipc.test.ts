@@ -73,4 +73,25 @@ describe("rpc framing", () => {
     expect(parseRpcLine("not json")).toBeNull();
     expect(parseRpcLine('{"kind":"nope"}')).toBeNull();
   });
+
+  it("accepts merge requests and defaults removeWorktree", () => {
+    expect(
+      IpcRequestSchema.safeParse({ ch: "tasks.mergeTargets", args: { taskId: "t1" } })
+        .success,
+    ).toBe(true);
+    const parsed = IpcRequestSchema.parse({
+      ch: "tasks.merge",
+      args: { taskId: "t1", targetBranch: "main" },
+    });
+    expect(parsed).toMatchObject({ args: { removeWorktree: true } });
+  });
+
+  it("rejects an empty merge target", () => {
+    expect(
+      IpcRequestSchema.safeParse({
+        ch: "tasks.merge",
+        args: { taskId: "t1", targetBranch: "" },
+      }).success,
+    ).toBe(false);
+  });
 });
