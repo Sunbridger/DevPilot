@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { IssueSummary } from "../../lib/types.ts";
 import { IssueList } from "./issue-list.tsx";
 import { navActions, useRoute } from "../../app/navigation.ts";
+import { call } from "../../lib/bridge.ts";
 
 vi.mock("../../lib/bridge.ts", () => ({
-  call: vi.fn(async () => []),
+  call: vi.fn(),
   onWorkerEvent: () => () => {},
 }));
+
+const callMock = vi.mocked(call);
 
 function issue(overrides: Partial<IssueSummary> = {}): IssueSummary {
   return {
@@ -66,6 +69,8 @@ function renderList(items: IssueSummary[]) {
 
 describe("IssueList 行操作菜单", () => {
   beforeEach(() => {
+    callMock.mockReset();
+    callMock.mockResolvedValue([]);
     navActions.reset({ kind: "issues", filter: {} });
     (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
       observe() {}
@@ -87,15 +92,37 @@ describe("IssueList 行操作菜单", () => {
     );
   });
 
-  it("shows the autofix blocked badge with its reason", () => {
+  function project(autoFix: boolean) {
+    return { id: "project-1", autoFix };
+  }
+
+  it("shows the autofix blocked badge with its reason", async () => {
+    callMock.mockImplementation(async (ch: string) =>
+      ch === "projects.list" ? [project(true)] : [],
+    );
     renderList([issue({ autofixBlocked: "release_missing" })]);
 
-    const badge = screen.getByText("未自动修复");
+    const badge = await screen.findByText("未自动修复");
     expect(badge.getAttribute("title")).toContain("未取到 release");
   });
 
-  it("hides the badge for issues that were not blocked", () => {
+  it("hides the badge when the project has autofix off", async () => {
+    callMock.mockImplementation(async (ch: string) =>
+      ch === "projects.list" ? [project(false)] : [],
+    );
+    renderList([issue({ autofixBlocked: "release_missing" })]);
+
+    await waitFor(() => expect(callMock).toHaveBeenCalledWith("projects.list"));
+    await waitFor(() => expect(screen.queryByText("未自动修复")).toBeNull());
+  });
+
+  it("hides the badge for issues that were not blocked", async () => {
+    callMock.mockImplementation(async (ch: string) =>
+      ch === "projects.list" ? [project(true)] : [],
+    );
     renderList([issue({ autofixBlocked: null })]);
+
+    await waitFor(() => expect(callMock).toHaveBeenCalledWith("projects.list"));
     expect(screen.queryByText("未自动修复")).toBeNull();
   });
 

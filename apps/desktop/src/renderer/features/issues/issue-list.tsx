@@ -17,6 +17,7 @@ import {
 } from "../../lib/issue-status.ts";
 import { timeAgo } from "../../lib/format.ts";
 import { autofixBlockLabel } from "../../lib/labels.ts";
+import { useProjects } from "../../lib/queries.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { StatusIcon } from "../../components/ui/status-icon.tsx";
@@ -52,6 +53,15 @@ export function IssueList({
   const [deleteTarget, setDeleteTarget] = useState<IssueSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
   const actions = useIssueActions();
+  const { data: projects } = useProjects();
+  // 关闭自动修复后不再展示历史阻断标记，避免看起来像功能仍在运行
+  const autofixProjectIds = useMemo(
+    () =>
+      new Set(
+        (projects ?? []).filter((project) => project.autoFix).map((project) => project.id),
+      ),
+    [projects],
+  );
 
   const sorted = useMemo(() => {
     if (!sort) return issues;
@@ -181,7 +191,9 @@ export function IssueList({
                   >
                     {issue.projectName ?? "未绑定"}
                   </span>
-                  {issue.autofixBlocked ? (
+                  {issue.autofixBlocked &&
+                  issue.projectId &&
+                  autofixProjectIds.has(issue.projectId) ? (
                     <>
                       <span className="shrink-0 text-ink-faint">·</span>
                       <span
