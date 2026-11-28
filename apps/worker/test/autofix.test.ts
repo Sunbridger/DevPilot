@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { openDb, IssueRepo, TaskRepo, LogRepo } from "@devpilot/db";
 import { runAutofixSweep } from "../src/autofix.ts";
+import type { LatestReleaseResult } from "../src/autofix.ts";
 
 const NOW = 1_760_000_000_000;
 
@@ -15,10 +16,10 @@ function seeded(options: {
     INSERT INTO connectors (id, type, name, config_enc, enabled, created_at)
       VALUES ('c1', 'sentry', 'sentry', x'00', 1, 0);
     INSERT INTO projects
-      (id, name, path, default_branch, enabled, auto_fix, auto_fix_enabled_at,
+      (id, name, path, default_branch, enabled, use_worktree, auto_fix, auto_fix_enabled_at,
        auto_fix_min_severity, auto_fix_max_queued, auto_fix_daily_budget_cny,
        created_at, updated_at)
-      VALUES ('p1', 'proj', '/tmp/repo-p1', 'main', 1, 1, ${options.enabledAt === null ? 0 : (options.enabledAt ?? 100)},
+      VALUES ('p1', 'proj', '/tmp/repo-p1', 'main', 1, 1, 1, ${options.enabledAt === null ? 0 : (options.enabledAt ?? 100)},
        '${options.minSeverity ?? "high"}', ${options.maxQueued ?? 2}, ${options.budget ?? 20}, 0, 0);
     INSERT INTO issues
       (id, connector_id, external_id, title, description_md, severity, source_status,
@@ -44,9 +45,11 @@ function seeded(options: {
     resolver: {
       resolve: async () => ({ ok: true as const, commit: "abc1234" }),
     },
-    latestRelease: (async (_issueId: string) => null) as (
-      issueId: string,
-    ) => Promise<string | null>,
+    model: () => null as string | null,
+    latestRelease: (async (_issueId: string) => ({
+      ok: false,
+      reason: "release_missing",
+    })) as (issueId: string) => Promise<LatestReleaseResult>,
     enqueue: async (input: { issueId: string; projectId: string; baseCommit: string }) => {
       enqueued.push(input);
       const id = `t${++n}`;
@@ -129,7 +132,9 @@ describe("autofix sweep", () => {
     const { deps, db, notified } = seeded();
     db.sqlite.exec("UPDATE issues SET release_version = NULL WHERE id = 'i1'");
     deps.latestRelease = vi.fn(async (issueId: string) =>
-      issueId === "i1" ? null : "v1",
+      issueId === "i1"
+        ? ({ ok: false, reason: "release_missing" } as const)
+        : ({ ok: true, version: "v1" } as const),
     );
 
     const first = await runAutofixSweep(deps);
@@ -145,7 +150,10 @@ describe("autofix sweep", () => {
   it("captures the release from the latest event before resolving", async () => {
     const { deps, db, issues } = seeded();
     db.sqlite.exec("UPDATE issues SET release_version = NULL WHERE id = 'i1'");
-    deps.latestRelease = async (issueId: string) => (issueId === "i1" ? "v9" : "v1");
+    deps.latestRelease = async (issueId: string) =>
+      issueId === "i1"
+        ? { ok: true as const, version: "v9" }
+        : { ok: true as const, version: "v1" };
 
     const report = await runAutofixSweep(deps);
 
@@ -155,5 +163,67 @@ describe("autofix sweep", () => {
       .get() as { release_version: string };
     expect(row.release_version).toBe("v9");
     expect(issues).toBeTruthy();
+  });
+
+  it("does not block on a transient latest-event failure", async () => {
+    const { deps, db, enqueued, notified } = seeded();
+    db.sqlite.exec("UPDATE issues SET release_version = NULL WHERE id = 'i1'");
+    deps.latestRelease = async () => ({ ok: false, reason: "retry" });
+
+    const report = await runAutofixSweep(deps);
+
+    expect(report.enqueued).toBe(0);
+    expect(report.blocked).toBe(0);
+    expect(enqueued).toHaveLength(0);
+    expect(notified).toHaveLength(0);
+    const row = db.sqlite
+      .prepare("SELECT autofix_blocked FROM issues WHERE id = 'i1'")
+      .get() as { autofix_blocked: string | null };
+    expect(row.autofix_blocked).toBeNull();
+  });
+
+  it("retries a release_forbidden issue after 30 minutes", async () => {
+    const { deps, db } = seeded();
+    db.sqlite
+      .prepare(
+        `UPDATE issues SET autofix_blocked = 'release_forbidden', autofix_blocked_at = ?
+          WHERE id = 'i1'`,
+      )
+      .run(NOW - 31 * 60_000);
+
+    const report = await runAutofixSweep(deps);
+
+    expect(report.enqueued).toBe(1);
+    const row = db.sqlite
+      .prepare("SELECT autofix_blocked FROM issues WHERE id = 'i1'")
+      .get() as { autofix_blocked: string | null };
+    expect(row.autofix_blocked).toBeNull();
+  });
+
+  it("keeps a recent release_forbidden issue blocked", async () => {
+    const { deps, db } = seeded();
+    db.sqlite
+      .prepare(
+        `UPDATE issues SET autofix_blocked = 'release_forbidden', autofix_blocked_at = ?
+          WHERE id = 'i1'`,
+      )
+      .run(NOW - 10 * 60_000);
+
+    expect((await runAutofixSweep(deps)).enqueued).toBe(0);
+  });
+
+  it("estimates DeepSeek spend from result events when cost_usd is zero", async () => {
+    const { deps, db, enqueued } = seeded({ budget: 1 });
+    deps.model = () => "deepseek-flash";
+    db.sqlite.exec(`
+      INSERT INTO agent_tasks (id, issue_id, project_id, status, origin, cost_usd, created_at, updated_at)
+      VALUES ('old', 'i2', 'p1', 'COMPLETED', 'auto', 0, ${NOW}, ${NOW});
+      INSERT INTO task_logs (task_id, ts, kind, level, payload)
+      VALUES ('old', ${NOW}, 'result', 'info',
+        '{"usage":{"inputTokens":1000000,"outputTokens":0}}');
+    `);
+
+    expect((await runAutofixSweep(deps)).enqueued).toBe(0);
+    expect(enqueued).toHaveLength(0);
   });
 });

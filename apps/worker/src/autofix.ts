@@ -1,8 +1,15 @@
-import { SEVERITY_RANK, autofixDecision } from "@devpilot/core";
+import { SEVERITY_RANK, autofixDecision, blockExpired } from "@devpilot/core";
 import type { AutofixProjectRow } from "@devpilot/core";
 import type { DbHandle, IssueRepo, LogRepo, TaskRepo } from "@devpilot/db";
 import { taskCostCny } from "@devpilot/shared";
 import type { ReleaseResolver } from "./release-baseline.ts";
+
+export type LatestReleaseResult =
+  | { ok: true; version: string }
+  | {
+      ok: false;
+      reason: "release_missing" | "release_forbidden" | "retry";
+    };
 
 export interface SweepDeps {
   db: DbHandle;
@@ -10,8 +17,10 @@ export interface SweepDeps {
   tasks: TaskRepo;
   logs: LogRepo;
   resolver: ReleaseResolver;
+  /** 当前配置的模型；DeepSeek 端点按事件 usage 估算成本 */
+  model(): string | null;
   /** 候选问题没有 release_version 时，从 latest event 补一次 */
-  latestRelease(issueId: string): Promise<string | null>;
+  latestRelease(issueId: string): Promise<LatestReleaseResult>;
   enqueue(input: {
     issueId: string;
     projectId: string;
@@ -39,6 +48,8 @@ interface CandidateRow {
   release_commit: string | null;
   last_seen_at: number;
   has_any_task: number;
+  autofix_blocked: string | null;
+  autofix_blocked_at: number | null;
 }
 
 function dayStart(now: number): number {
@@ -49,6 +60,7 @@ function dayStart(now: number): number {
 
 function spentTodayCny(deps: SweepDeps, projectId: string, since: number): number {
   let total = 0;
+  const model = deps.model();
   for (const task of deps.tasks.listAutoCreatedSince(projectId, since)) {
     const events = deps.logs
       .listResultEvents(task.id)
@@ -57,7 +69,7 @@ function spentTodayCny(deps: SweepDeps, projectId: string, since: number): numbe
         payload: event.payload,
         ts: event.ts,
       }));
-    total += taskCostCny(events, task.model, task.costUsd);
+    total += taskCostCny(events, model, task.costUsd);
   }
   return total;
 }
@@ -68,7 +80,7 @@ function listProjects(deps: SweepDeps): ProjectRow[] {
       `SELECT id, path, enabled, auto_fix, auto_fix_enabled_at,
               auto_fix_min_severity, auto_fix_max_queued, auto_fix_daily_budget_cny
          FROM projects
-        WHERE auto_fix = 1 AND enabled = 1`,
+        WHERE auto_fix = 1 AND enabled = 1 AND use_worktree = 1`,
     )
     .all() as Array<Record<string, unknown>>;
 
@@ -92,10 +104,11 @@ function listCandidates(deps: SweepDeps, projectId: string): CandidateRow[] {
     .prepare(
       `SELECT i.id, i.connector_id, i.external_id, i.severity, i.source_status,
               i.release_version, i.release_commit, i.last_seen_at,
+              i.autofix_blocked, i.autofix_blocked_at,
               EXISTS (SELECT 1 FROM agent_tasks t WHERE t.issue_id = i.id) AS has_any_task
          FROM issues i
          JOIN issue_project_bindings b ON b.issue_id = i.id
-        WHERE b.project_id = ? AND i.autofix_blocked IS NULL`,
+        WHERE b.project_id = ?`,
     )
     .all(projectId) as Array<Record<string, unknown>>;
 
@@ -110,6 +123,11 @@ function listCandidates(deps: SweepDeps, projectId: string): CandidateRow[] {
       release_commit: (row.release_commit as string | null) ?? null,
       last_seen_at: Number(row.last_seen_at),
       has_any_task: Number(row.has_any_task),
+      autofix_blocked: (row.autofix_blocked as string | null) ?? null,
+      autofix_blocked_at:
+        row.autofix_blocked_at === null || row.autofix_blocked_at === undefined
+          ? null
+          : Number(row.autofix_blocked_at),
     }))
     .sort(
       (a, b) =>
@@ -137,6 +155,19 @@ export async function runAutofixSweep(
     let blockedHere = 0;
 
     for (const candidate of listCandidates(deps, project.id)) {
+      const expired = blockExpired(
+        candidate.autofix_blocked,
+        candidate.autofix_blocked_at,
+        now,
+      );
+      if (candidate.autofix_blocked && expired) {
+        deps.issues.clearBlocked(candidate.id, now);
+      }
+      const stillBlocked =
+        candidate.autofix_blocked && !expired
+          ? candidate.autofix_blocked
+          : null;
+
       const decision = autofixDecision(
         {
           id: candidate.id,
@@ -147,7 +178,7 @@ export async function runAutofixSweep(
           releaseCommit: candidate.release_commit,
           lastSeenAt: candidate.last_seen_at,
           hasAnyTask: candidate.has_any_task === 1,
-          blocked: null,
+          blocked: stillBlocked,
         },
         project,
         { queued, spentTodayCny: spent },
@@ -157,21 +188,22 @@ export async function runAutofixSweep(
       let version = candidate.release_version;
       if (!version) {
         const fromEvent = await deps.latestRelease(candidate.id);
-        if (!fromEvent) {
-          if (deps.issues.setBlocked(candidate.id, "release_missing", now)) {
+        if (!fromEvent.ok) {
+          if (fromEvent.reason === "retry") continue;
+          if (deps.issues.setBlocked(candidate.id, fromEvent.reason, now)) {
             blockedHere += 1;
             blocked += 1;
-            reasons.release_missing = (reasons.release_missing ?? 0) + 1;
+            reasons[fromEvent.reason] = (reasons[fromEvent.reason] ?? 0) + 1;
           }
           continue;
         }
         deps.issues.setRelease(
           candidate.connector_id,
           candidate.external_id,
-          fromEvent,
+          fromEvent.version,
           now,
         );
-        version = fromEvent;
+        version = fromEvent.version;
       }
 
       const resolved = await deps.resolver.resolve(

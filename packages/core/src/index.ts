@@ -13,9 +13,11 @@ export type {
   StackFrame,
 } from "./issue.ts";
 export {
+  BLOCK_RETRY_MS,
   CONFIDENCE_RANK,
   SEVERITY_RANK,
   autofixDecision,
+  blockExpired,
   meetsConfidence,
   severityMeets,
 } from "./autofix.ts";

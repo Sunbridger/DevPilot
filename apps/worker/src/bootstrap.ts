@@ -45,6 +45,7 @@ import {
 } from "@devpilot/shared";
 import type { SentryConfig, TaskEvent, TaskNotification } from "@devpilot/shared";
 import { runAutofixSweep } from "./autofix.ts";
+import type { LatestReleaseResult } from "./autofix.ts";
 import { mapIssue } from "./issue-queries.ts";
 import { listProjects as listProjectRows, updateProject } from "./projects-rpc.ts";
 import { createReleaseResolver } from "./release-baseline.ts";
@@ -437,23 +438,35 @@ const releaseResolver = createReleaseResolver({
   now: () => Date.now(),
 });
 
-async function latestReleaseForIssue(issueId: string): Promise<string | null> {
+async function latestReleaseForIssue(
+  issueId: string,
+): Promise<LatestReleaseResult> {
+  const row = handle.sqlite
+    .prepare("SELECT connector_id, external_id FROM issues WHERE id = ?")
+    .get(issueId) as
+    | { connector_id: string; external_id: string }
+    | undefined;
+  if (!row) return { ok: false, reason: "release_missing" };
+  const record = connectorRepo
+    .list()
+    .find((candidate) => candidate.id === row.connector_id);
+  if (!record) return { ok: false, reason: "release_missing" };
+
   try {
-    const row = handle.sqlite
-      .prepare("SELECT connector_id, external_id FROM issues WHERE id = ?")
-      .get(issueId) as
-      | { connector_id: string; external_id: string }
-      | undefined;
-    if (!row) return null;
-    const record = connectorRepo
-      .list()
-      .find((candidate) => candidate.id === row.connector_id);
-    if (!record) return null;
     const client = makeSentryClient(readSentryConfig(record.config));
     const event = await client.fetchLatestEvent(row.external_id);
-    return releaseFromEvent(event);
-  } catch {
-    return null;
+    if (!event) return { ok: false, reason: "release_missing" };
+    const version = releaseFromEvent(event);
+    return version
+      ? { ok: true, version }
+      : { ok: false, reason: "release_missing" };
+  } catch (err) {
+    const status = (err as { status?: number }).status;
+    if (status === 401 || status === 403) {
+      return { ok: false, reason: "release_forbidden" };
+    }
+    if (status === 404) return { ok: false, reason: "release_missing" };
+    return { ok: false, reason: "retry" };
   }
 }
 
@@ -496,6 +509,7 @@ async function tick(): Promise<void> {
         tasks,
         logs,
         resolver: releaseResolver,
+        model: () => process.env.ANTHROPIC_MODEL ?? null,
         latestRelease: latestReleaseForIssue,
         enqueue: async (input) =>
           (await manager.enqueue({ ...input, origin: "auto" })).id,
@@ -825,7 +839,7 @@ function getTask(taskId: string) {
 }
 
 function listProjects() {
-  return listProjectRows(handle);
+  return listProjectRows(handle, Date.now(), process.env.ANTHROPIC_MODEL ?? null);
 }
 
 function issueStats() {

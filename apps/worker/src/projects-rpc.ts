@@ -55,7 +55,12 @@ function dayStart(now: number): number {
   return start.getTime();
 }
 
-function spentTodayCny(db: DbHandle, projectId: string, now: number): number {
+function spentTodayCny(
+  db: DbHandle,
+  projectId: string,
+  now: number,
+  model: string | null,
+): number {
   const tasks = new TaskRepo(db);
   const logs = new LogRepo(db);
   let total = 0;
@@ -65,7 +70,7 @@ function spentTodayCny(db: DbHandle, projectId: string, now: number): number {
       payload: event.payload,
       ts: event.ts,
     }));
-    total += taskCostCny(events, task.model, task.costUsd);
+    total += taskCostCny(events, model, task.costUsd);
   }
   return total;
 }
@@ -90,8 +95,15 @@ export function updateProject(
 
   const enabling = args.autoFix === true && current.auto_fix === 0;
   const enabledAt = enabling ? now : current.auto_fix_enabled_at;
-  const useWorktree =
-    args.autoFix === true ? 1 : args.useWorktree === undefined ? null : args.useWorktree ? 1 : 0;
+  // 不依赖客户端是否回传 autoFix：库里已开启就继续强制 worktree
+  const autoFixOn = args.autoFix ?? current.auto_fix === 1;
+  const useWorktree = autoFixOn
+    ? 1
+    : args.useWorktree === undefined
+      ? null
+      : args.useWorktree
+        ? 1
+        : 0;
 
   db.sqlite
     .prepare(
@@ -137,7 +149,11 @@ export function updateProject(
     );
 }
 
-export function listProjects(db: DbHandle, now = Date.now()): ProjectListRow[] {
+export function listProjects(
+  db: DbHandle,
+  now = Date.now(),
+  model: string | null = null,
+): ProjectListRow[] {
   const rows = db.sqlite
     .prepare(
       `SELECT p.id, p.name, p.path, p.default_branch, p.enabled, p.commands,
@@ -183,7 +199,7 @@ export function listProjects(db: DbHandle, now = Date.now()): ProjectListRow[] {
           ? null
           : Number(row.auto_fix_enabled_at),
       autoFixQueued: queued.n,
-      autoFixSpentTodayCny: spentTodayCny(db, id, now),
+      autoFixSpentTodayCny: spentTodayCny(db, id, now, model),
       dataSource:
         row.ds_enabled === null || row.ds_enabled === undefined
           ? null

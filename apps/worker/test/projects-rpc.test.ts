@@ -24,6 +24,16 @@ describe("projects rpc", () => {
     expect(project.autoFixEnabledAt).toBe(NOW);
   });
 
+  it("keeps worktree forced when autofix is already on", () => {
+    const db = seeded();
+    updateProject(db, { id: "p1", autoFix: true }, NOW);
+    updateProject(db, { id: "p1", useWorktree: false }, NOW + 1);
+
+    const project = listProjects(db)[0]!;
+    expect(project.autoFix).toBe(true);
+    expect(project.useWorktree).toBe(true);
+  });
+
   it("keeps the enabled timestamp on subsequent saves", () => {
     const db = seeded();
     updateProject(db, { id: "p1", autoFix: true }, NOW);

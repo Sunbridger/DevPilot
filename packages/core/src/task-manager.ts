@@ -755,7 +755,8 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
         projectId: input.projectId,
         ...(input.origin ? { origin: input.origin } : {}),
         baseCommit: input.baseCommit ?? null,
-        ...(auto ? { maxAttempts: 1 } : {}),
+        // 自动任务无人值守：attempt 从 0 开始，0 表示一次失败即终态
+        ...(auto ? { maxAttempts: 0 } : {}),
       },
       deps.now(),
     );

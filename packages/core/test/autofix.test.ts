@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   autofixDecision,
+  blockExpired,
   meetsConfidence,
   severityMeets,
 } from "../src/autofix.ts";
@@ -44,6 +45,20 @@ describe("meetsConfidence", () => {
     expect(meetsConfidence(undefined, "medium")).toBe(false);
     expect(meetsConfidence("high", "medium")).toBe(true);
     expect(meetsConfidence("low", "medium")).toBe(false);
+  });
+});
+
+describe("blockExpired", () => {
+  it("retries release_forbidden after 30 minutes", () => {
+    const now = 100 * 60_000;
+    expect(blockExpired("release_forbidden", now - 31 * 60_000, now)).toBe(true);
+    expect(blockExpired("release_forbidden", now - 10 * 60_000, now)).toBe(false);
+  });
+
+  it("never expires permanent reasons", () => {
+    expect(blockExpired("release_missing", 0, 10 ** 12)).toBe(false);
+    expect(blockExpired("commit_missing", 0, 10 ** 12)).toBe(false);
+    expect(blockExpired(null, 0, 10 ** 12)).toBe(false);
   });
 });
 

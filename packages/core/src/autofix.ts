@@ -25,6 +25,21 @@ export function meetsConfidence(
   return CONFIDENCE_RANK[value]! >= (CONFIDENCE_RANK[min] ?? 1);
 }
 
+/** 只有权限类阻断会随时间自动恢复；基线缺失需要上游数据变化。 */
+export const BLOCK_RETRY_MS: Record<string, number> = {
+  release_forbidden: 30 * 60_000,
+};
+
+export function blockExpired(
+  reason: string | null,
+  blockedAt: number | null,
+  now: number,
+): boolean {
+  if (!reason || blockedAt === null) return false;
+  const ttl = BLOCK_RETRY_MS[reason];
+  return ttl !== undefined && now - blockedAt >= ttl;
+}
+
 export interface AutofixProjectRow {
   id: string;
   enabled: boolean;

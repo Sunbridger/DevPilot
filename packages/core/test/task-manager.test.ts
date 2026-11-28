@@ -527,6 +527,28 @@ describe("task manager", () => {
       origin: "auto",
     });
 
-    expect((await tasks.get(task.id))!.maxAttempts).toBe(1);
+    expect((await tasks.get(task.id))!.maxAttempts).toBe(0);
+  });
+
+  it("does not retry execution for an autofix task that fails verification", async () => {
+    const { tm, tasks, calls, state } = setup({
+      autoFixRequireApproval: false,
+    });
+    const task = await tm.enqueue({
+      issueId: "i1",
+      projectId: "p1",
+      origin: "auto",
+      baseCommit: "abc1234",
+    });
+    state.exitCode = 1;
+
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+    expect((await tasks.get(task.id))!.status).toBe("EXECUTING");
+
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("FAILED");
+    expect(calls.runAgent.filter((call) => call.phase === "execute")).toHaveLength(1);
   });
 });
