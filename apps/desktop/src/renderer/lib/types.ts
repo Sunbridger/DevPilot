@@ -56,6 +56,9 @@ export interface TaskSummary {
   maxAttempts: number;
   origin: "manual" | "auto";
   baseCommit: string | null;
+  mergedAt: number | null;
+  mergeCommit: string | null;
+  mergedBranch: string | null;
   costUsd: number;
   errorCode: string | null;
   errorMessage: string | null;

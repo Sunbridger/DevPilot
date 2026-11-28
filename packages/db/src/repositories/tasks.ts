@@ -177,6 +177,19 @@ export class TaskRepo {
     return res.changes === 1;
   }
 
+  setMerge(
+    id: string,
+    input: { commit: string; branch: string; at: number },
+  ): void {
+    this.d.sqlite
+      .prepare(
+        `UPDATE agent_tasks
+            SET merged_at = ?, merge_commit = ?, merged_branch = ?, updated_at = ?
+          WHERE id = ?`,
+      )
+      .run(input.at, input.commit, input.branch, input.at, id);
+  }
+
   countNonTerminal(projectId: string, origin?: "manual" | "auto"): number {
     const row = (
       origin
