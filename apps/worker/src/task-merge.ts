@@ -41,6 +41,8 @@ export interface TaskMergeDeps {
     input: { commit: string; branch: string; at: number },
   ): void;
   cleanupWorktree(taskId: string): Promise<void>;
+  /** worktree 里还有未提交改动时拒绝合并，避免清理时丢改动 */
+  isWorktreeDirty(taskId: string): Promise<boolean>;
   worktreeRoot: string;
   now(): number;
   log(taskId: string, payload: unknown): Promise<void>;
@@ -129,6 +131,8 @@ export async function mergeTask(
     const fresh = deps.getTask(args.taskId)!;
     if (fresh.mergedAt !== null) throw new Error("ALREADY_MERGED");
 
+    if (await deps.isWorktreeDirty(fresh.id)) throw new Error("WORKTREE_DIRTY");
+
     const taskBranch = taskBranchOf(fresh.id);
     if (args.targetBranch === taskBranch) throw new Error("SAME_BRANCH");
     if (!(await deps.git.branchExists(project.path, taskBranch))) {
@@ -158,11 +162,15 @@ export async function mergeTask(
       branch: args.targetBranch,
       at: deps.now(),
     });
-    await deps.log(fresh.id, {
-      targetBranch: args.targetBranch,
-      commit: result.commit,
-      removedWorktree: args.removeWorktree,
-    });
+    try {
+      await deps.log(fresh.id, {
+        targetBranch: args.targetBranch,
+        commit: result.commit,
+        removedWorktree: args.removeWorktree,
+      });
+    } catch {
+      /* 日志失败不能让已完成的合并看起来失败 */
+    }
 
     const warnings: string[] = [];
     let removedWorktree = false;

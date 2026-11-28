@@ -62,6 +62,7 @@ function setup(
     }>,
     commands: [] as string[],
     collectPatch: [] as Array<{ baseTree: string; path: string }>,
+    commitAll: [] as string[],
   };
   const state = {
     exitCode: 0,
@@ -95,6 +96,10 @@ function setup(
       };
     },
     captureWorktreeTree: async () => "BASE_TREE",
+    commitAll: async (_path: string, message: string) => {
+      calls.commitAll.push(message);
+      return "sha";
+    },
     collectPatch: async (path: string, baseTree: string) => {
       calls.collectPatch.push({ baseTree, path });
       return {
@@ -323,6 +328,31 @@ describe("task manager", () => {
     expect((await tasks.get(taskId))!.status).toBe("COMPLETED");
     expect(calls.createWorktree).toHaveLength(0);
     expect(calls.collectPatch.at(-1)?.path).toBe("/tmp/repo-p1");
+  });
+
+  it("commits agent changes to the task branch on completion", async () => {
+    const { tm, tasks, approvals, calls } = setup();
+    const taskId = await toPlanReview(tm);
+    const approval = await approvals.getPending(taskId);
+    await tm.approvePlan(taskId, approval!.id);
+
+    await tm.runOnce(taskId);
+
+    expect((await tasks.get(taskId))!.status).toBe("COMPLETED");
+    expect(calls.commitAll).toHaveLength(1);
+    expect(calls.commitAll[0]).toContain(taskId.slice(0, 8));
+  });
+
+  it("does not commit when running directly in the project", async () => {
+    const { tm, tasks, approvals, calls } = setup({ useWorktree: false });
+    const taskId = await toPlanReview(tm);
+    const approval = await approvals.getPending(taskId);
+    await tm.approvePlan(taskId, approval!.id);
+
+    await tm.runOnce(taskId);
+
+    expect((await tasks.get(taskId))!.status).toBe("COMPLETED");
+    expect(calls.commitAll).toHaveLength(0);
   });
 
   it("rejects verification when the command fails, and retries once", async () => {

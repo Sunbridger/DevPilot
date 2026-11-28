@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import {
   branchExists,
+  commitAll,
+  createWorktree,
   currentBranch,
   deleteBranch,
   isDirty,
@@ -169,5 +171,40 @@ describe("merge primitives", () => {
     });
     await deleteBranch(repo, "feature");
     expect(await branchExists(repo, "feature")).toBe(false);
+  });
+
+  it("commits uncommitted worktree changes onto the task branch", async () => {
+    const { repo } = makeRepo();
+    writeFileSync(join(repo, "a.txt"), "changed\n");
+
+    const commit = await commitAll(repo, "devpilot: abcdef12");
+
+    expect(commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(git(repo, ["show", "HEAD:a.txt"])).toBe("changed");
+    expect(await commitAll(repo, "again")).toBeNull();
+  });
+
+  it("merges a worktree task after committing its changes", async () => {
+    const { repo, tempRoot } = makeRepo();
+    const worktree = join(repo, "..", "wt-commit");
+    await createWorktree({
+      repoPath: repo,
+      destPath: worktree,
+      branch: "devpilot/abcdef12",
+      baseRef: "main",
+    });
+    writeFileSync(join(worktree, "a.txt"), "fixed\n");
+    await commitAll(worktree, "devpilot: abcdef12");
+
+    const result = await mergeBranch({
+      repoPath: repo,
+      targetBranch: "main",
+      sourceBranch: "devpilot/abcdef12",
+      message: "merge",
+      tempRoot,
+    });
+
+    expect(result).toMatchObject({ ok: true });
+    expect(git(repo, ["show", "main:a.txt"])).toBe("fixed");
   });
 });

@@ -10,6 +10,7 @@ export {
 export type { CreateWorktreeInput, StepInspection, WorktreeInfo } from "./manager.ts";
 export {
   branchExists,
+  commitAll,
   currentBranch,
   deleteBranch,
   isDirty,

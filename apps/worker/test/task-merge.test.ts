@@ -11,6 +11,7 @@ function setup(overrides: {
   mergeResult?: unknown;
   cleanupThrows?: boolean;
   deleteThrows?: boolean;
+  dirtyWorktree?: boolean;
 } = {}) {
   const task = {
     id: TASK_ID,
@@ -55,6 +56,7 @@ function setup(overrides: {
     getProject: () => project as never,
     git: git as never,
     setMerge: (id, input) => calls.merges.push({ id, input }),
+    isWorktreeDirty: vi.fn(async () => Boolean(overrides.dirtyWorktree)),
     cleanupWorktree: async (id) => {
       if (overrides.cleanupThrows) throw new Error("cannot remove");
       calls.removed.push(id);
@@ -181,6 +183,24 @@ describe("mergeTask", () => {
       mergeTask(deps, { taskId: TASK_ID, targetBranch: "main", removeWorktree: true }),
     ).rejects.toThrow("CONFLICT:a.ts,b.ts");
     expect(calls.merges).toEqual([]);
+  });
+
+  it("refuses to merge while the worktree has uncommitted changes", async () => {
+    const { deps, git } = setup({ dirtyWorktree: true });
+    await expect(
+      mergeTask(deps, { taskId: TASK_ID, targetBranch: "main", removeWorktree: true }),
+    ).rejects.toThrow("WORKTREE_DIRTY");
+    expect(git.mergeBranch).not.toHaveBeenCalled();
+  });
+
+  it("still records the merge when logging fails", async () => {
+    const { deps } = setup();
+    deps.log = async () => {
+      throw new Error("db busy");
+    };
+    await expect(
+      mergeTask(deps, { taskId: TASK_ID, targetBranch: "main", removeWorktree: false }),
+    ).resolves.toMatchObject({ commit: "c0ffee" });
   });
 
   it("keeps the merge when worktree removal fails", async () => {

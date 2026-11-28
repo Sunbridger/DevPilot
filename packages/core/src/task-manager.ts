@@ -476,7 +476,7 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
 
   async function finishVerification(task: TaskView, lease: Lease): Promise<void> {
     if (await checkCancel(task, lease)) return;
-    const { path: worktreePath } = await workspaceOf(task);
+    const { path: worktreePath, project } = await workspaceOf(task);
     const started = deps.now();
     const verify = await deps.commands.run("test", {
       taskId: task.id,
@@ -523,6 +523,22 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       await move(task, lease, "FAILED", task.step as TaskStep | null);
       await deps.logs.append(task.id, "error", { code: "GITIGNORE_MODIFIED" }, deps.now());
       return;
+    }
+
+    // worktree 模式下把 Agent 改动落到任务分支，否则分支只有基线、合并会成为空操作
+    if (project.useWorktree) {
+      const commit = await deps.git.commitAll(
+        worktreePath,
+        `devpilot: ${task.id.slice(0, 8)}`,
+      );
+      if (commit) {
+        await deps.logs.append(
+          task.id,
+          "commit",
+          { commit, branch: `devpilot/${task.id.slice(0, 8)}` },
+          deps.now(),
+        );
+      }
     }
 
     const runId = await deps.steps.startStep(

@@ -73,6 +73,28 @@ export async function branchExists(
   }
 }
 
+/**
+ * 把 worktree 里的改动提交到当前分支（DevPilot 自己的 devpilot/* 分支）。
+ * 没有改动时返回 null。使用固定的作者信息，避免用户仓库缺 user.email 时提交失败。
+ */
+export async function commitAll(
+  worktreePath: string,
+  message: string,
+): Promise<string | null> {
+  if (!(await isDirty(worktreePath))) return null;
+  await gitExec(worktreePath, ["add", "-A"]);
+  await gitExec(worktreePath, [
+    "-c",
+    "user.name=DevPilot",
+    "-c",
+    "user.email=devpilot@local",
+    "commit",
+    "-m",
+    message,
+  ]);
+  return (await gitExec(worktreePath, ["rev-parse", "HEAD"])).trim();
+}
+
 export async function deleteBranch(repoPath: string, branch: string): Promise<void> {
   if (!validBranch(branch)) throw new Error("INVALID_BRANCH");
   await gitExec(repoPath, ["branch", "-d", "--", branch]);

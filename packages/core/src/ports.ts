@@ -180,6 +180,8 @@ export interface GitPort {
     baseRef: string;
   }): Promise<{ path: string; branch: string; baseCommit: string }>;
   captureWorktreeTree(path: string, baseTree?: string): Promise<string>;
+  /** 把 worktree 的改动提交到任务分支；无改动返回 null */
+  commitAll(path: string, message: string): Promise<string | null>;
   collectPatch(
     path: string,
     baseTree: string,

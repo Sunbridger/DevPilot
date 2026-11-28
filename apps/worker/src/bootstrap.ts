@@ -31,6 +31,7 @@ import {
   captureWorktreeTree,
   checkProjectHealth,
   collectPatch,
+  commitAll,
   createWorktree,
   currentBranch,
   deleteBranch,
@@ -389,7 +390,13 @@ const manager = createTaskManager({
         : null;
     },
   },
-  git: { inspectWorktree, createWorktree, captureWorktreeTree, collectPatch },
+  git: {
+    inspectWorktree,
+    createWorktree,
+    captureWorktreeTree,
+    collectPatch,
+    commitAll,
+  },
   agent: {
     runAgent: async (req, onEvent) => {
       // SDK 已打进 worker bundle，原生二进制路径必须显式给出
@@ -1729,6 +1736,10 @@ const mergeDeps: TaskMergeDeps = {
   cleanupWorktree: async (taskId) => {
     const path = join(worktreeRoot, taskId);
     if (existsSync(path)) await removeWorktree(path);
+  },
+  isWorktreeDirty: async (taskId) => {
+    const path = join(worktreeRoot, taskId);
+    return existsSync(path) ? isDirty(path) : false;
   },
   worktreeRoot,
   now: () => Date.now(),
