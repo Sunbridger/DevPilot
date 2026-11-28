@@ -10,6 +10,12 @@ export const STAGE_LABEL: Record<IssueStage, string> = {
   failed: "失败",
 };
 
+/** 数据源类型的人类可读名称。 */
+export const SOURCE_LABEL: Record<string, string> = {
+  sentry: "Sentry",
+  manual: "手动",
+};
+
 export const TASK_LABEL: Record<TaskStatus, string> = {
   QUEUED: "排队中",
   PREPARING: "准备工作区",
@@ -39,7 +45,6 @@ export const STEP_LABEL: Record<string, string> = {
 export const FLOW_STEPS: Array<{ key: string; label: string }> = [
   { key: "issue", label: "问题" },
   { key: "plan", label: "方案" },
-  { key: "approval", label: "审批" },
   { key: "fix", label: "修复" },
   { key: "verify", label: "自测" },
   { key: "done", label: "完成" },

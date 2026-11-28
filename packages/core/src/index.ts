@@ -2,7 +2,11 @@ export { TRANSITIONS, isTerminal } from "./status.ts";
 export type { TaskStatus, TaskStep } from "./status.ts";
 export { canTransition, transition } from "./transition.ts";
 export type { TransitionResult } from "./transition.ts";
+export { formatStackForPrompt } from "./issue.ts";
 export type {
+  IssueBreadcrumb,
+  IssueException,
+  IssueStack,
   NormalizedIssue,
   Severity,
   SourceStatus,

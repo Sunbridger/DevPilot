@@ -3,6 +3,7 @@ import type { TaskEvent, TaskStatus } from "../../lib/types.ts";
 import {
   currentStepIndex,
   eventsForStep,
+  stepElapsedMs,
   stepState,
 } from "./step-model.ts";
 
@@ -26,17 +27,17 @@ describe("run step model", () => {
     expect(currentStepIndex(task("QUEUED"))).toBe(0);
     expect(currentStepIndex(task("PREPARING"))).toBe(0);
     expect(currentStepIndex(task("PLANNING"))).toBe(1);
-    expect(currentStepIndex(task("PLAN_REVIEW"))).toBe(2);
-    expect(currentStepIndex(task("EXECUTING"))).toBe(3);
-    expect(currentStepIndex(task("VERIFYING"))).toBe(4);
-    expect(currentStepIndex(task("COMPLETED"))).toBe(5);
+    expect(currentStepIndex(task("PLAN_REVIEW"))).toBe(1);
+    expect(currentStepIndex(task("EXECUTING"))).toBe(2);
+    expect(currentStepIndex(task("VERIFYING"))).toBe(3);
+    expect(currentStepIndex(task("COMPLETED"))).toBe(4);
   });
 
   it("attributes a failure to the step that failed", () => {
     expect(currentStepIndex(task("FAILED", "CREATE_WORKTREE"))).toBe(0);
     expect(currentStepIndex(task("FAILED", "RUN_PLAN"))).toBe(1);
-    expect(currentStepIndex(task("FAILED", "RUN_EXECUTE"))).toBe(3);
-    expect(currentStepIndex(task("FAILED", "VERIFY_TESTS"))).toBe(4);
+    expect(currentStepIndex(task("FAILED", "RUN_EXECUTE"))).toBe(2);
+    expect(currentStepIndex(task("FAILED", "VERIFY_TESTS"))).toBe(3);
   });
 
   it("infers the failed step from logs when the task step is null", () => {
@@ -54,20 +55,38 @@ describe("run step model", () => {
   it("marks previous steps done, current step active, future steps pending", () => {
     const running = task("EXECUTING");
     expect(stepState(running, 0)).toBe("done");
-    expect(stepState(running, 2)).toBe("done");
-    expect(stepState(running, 3)).toBe("current");
-    expect(stepState(running, 4)).toBe("pending");
+    expect(stepState(running, 1)).toBe("done");
+    expect(stepState(running, 2)).toBe("current");
+    expect(stepState(running, 3)).toBe("pending");
   });
 
   it("marks the failed step and completed runs", () => {
     const failed = task("FAILED", "RUN_EXECUTE");
-    expect(stepState(failed, 3)).toBe("failed");
-    expect(stepState(failed, 4)).toBe("pending");
+    expect(stepState(failed, 2)).toBe("failed");
+    expect(stepState(failed, 3)).toBe("pending");
 
     const done = task("COMPLETED");
-    for (let index = 0; index < 6; index++) {
+    for (let index = 0; index < 5; index++) {
       expect(stepState(done, index)).toBe("done");
     }
+  });
+
+  it("accumulates per-step elapsed time excluding approval wait", () => {
+    const events = [
+      event(1000, "status", { status: "QUEUED" }),
+      event(2000, "status", { status: "PLANNING" }),
+      event(7000, "status", { status: "PLAN_REVIEW" }),
+      event(20000, "status", { status: "EXECUTING" }),
+      event(26000, "status", { status: "VERIFYING" }),
+      event(28000, "status", { status: "COMPLETED" }),
+    ];
+
+    const elapsed = stepElapsedMs(events, 30_000);
+    expect(elapsed[0]).toBe(1000);
+    expect(elapsed[1]).toBe(5000);
+    expect(elapsed[2]).toBe(6000);
+    expect(elapsed[3]).toBe(2000);
+    expect(elapsed[4]).toBe(0);
   });
 
   it("splits logs by status transitions", () => {
@@ -85,12 +104,11 @@ describe("run step model", () => {
     ];
 
     expect(eventsForStep(events, 0).map((item) => item.id)).toEqual([1, 2]);
-    expect(eventsForStep(events, 1).map((item) => item.id)).toEqual([3, 4]);
-    expect(eventsForStep(events, 2).map((item) => item.id)).toEqual([5]);
-    expect(eventsForStep(events, 3).map((item) => item.id)).toEqual([
+    expect(eventsForStep(events, 1).map((item) => item.id)).toEqual([3, 4, 5]);
+    expect(eventsForStep(events, 2).map((item) => item.id)).toEqual([
       6, 7, 8, 9, 10,
     ]);
+    expect(eventsForStep(events, 3)).toEqual([]);
     expect(eventsForStep(events, 4)).toEqual([]);
-    expect(eventsForStep(events, 5)).toEqual([]);
   });
 });

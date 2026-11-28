@@ -4,8 +4,8 @@ import { cn } from "../../lib/utils.ts";
 const TONE: Record<IssueStage | "cancelled", string> = {
   todo: "text-ink-faint",
   plan_review: "text-warning",
-  executing: "text-info",
-  verifying: "text-violet",
+  executing: "text-accent",
+  verifying: "text-accent",
   completed: "text-success",
   failed: "text-danger",
   cancelled: "text-ink-faint",
@@ -16,19 +16,24 @@ export function StatusIcon({
   cancelled,
   className,
   size = 14,
+  animated,
 }: {
   stage: IssueStage;
   cancelled?: boolean;
   className?: string;
   size?: number;
+  /** 默认让执行中/自测中的图标旋转；传 false 可关闭 */
+  animated?: boolean;
 }) {
   const key = cancelled ? "cancelled" : stage;
+  const spinning =
+    animated ?? (key === "executing" || key === "verifying");
   return (
     <svg
       viewBox="0 0 16 16"
       width={size}
       height={size}
-      className={cn("shrink-0", TONE[key], className)}
+      className={cn("shrink-0", TONE[key], spinning && "status-spin", className)}
       aria-hidden
     >
       {key === "todo" && (

@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@devpilot/db": "*",
+    "@devpilot/connectors": "*",
     "@devpilot/git": "*",
     "@devpilot/shared": "*",
     "@devpilot/agent": "*",

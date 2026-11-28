@@ -8,6 +8,7 @@ import type {
   IssueStats,
   IssueSummary,
   Project,
+  ProjectDataSource,
   ProjectHealth,
   Settings,
   TaskDetail,
@@ -23,6 +24,7 @@ export const qk = {
   tasks: ["tasks"] as const,
   task: (id: string) => ["task", id] as const,
   projects: ["projects"] as const,
+  dataSource: (projectId: string) => ["data-source", projectId] as const,
   stats: ["stats"] as const,
   agent: ["agent"] as const,
   settings: ["settings"] as const,
@@ -85,6 +87,15 @@ export function useProjects() {
   return useQuery({
     queryKey: qk.projects,
     queryFn: () => call<Project[]>("projects.list"),
+  });
+}
+
+export function useDataSource(projectId: string | null) {
+  return useQuery({
+    queryKey: qk.dataSource(projectId ?? ""),
+    queryFn: () =>
+      call<ProjectDataSource | null>("projects.dataSource.get", { projectId }),
+    enabled: Boolean(projectId),
   });
 }
 

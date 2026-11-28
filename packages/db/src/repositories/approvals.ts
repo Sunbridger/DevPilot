@@ -52,6 +52,18 @@ export class ApprovalRepo {
     return row ? (toRecord(row) as unknown as ApprovalRecord) : null;
   }
 
+  /** 该任务的全部方案审批记录，按请求时间升序（每轮一次）。 */
+  async listForTask(taskId: string): Promise<ApprovalRecord[]> {
+    const rows = this.d.sqlite
+      .prepare(
+        `SELECT * FROM approvals
+          WHERE task_id = ? AND gate = 'plan'
+          ORDER BY requested_at ASC`,
+      )
+      .all(taskId) as Array<Record<string, unknown>>;
+    return rows.map((row) => toRecord(row) as unknown as ApprovalRecord);
+  }
+
   async decide(
     id: string,
     decision: "approved" | "rejected",

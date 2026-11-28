@@ -4,27 +4,44 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { FixPlanSchema, runAgent } from "@devpilot/agent";
+import {
+  SentryHttpClient,
+  fingerprintFromEvent,
+  nextDelay,
+  normalizeSentryIssue,
+  stackFromEvent,
+} from "@devpilot/connectors";
 import { createTaskManager } from "@devpilot/core";
 import type { TaskStatus } from "@devpilot/core";
 import {
   ApprovalRepo,
+  BindingRepo,
+  ConnectorRepo,
+  IssueRepo,
   LogRepo,
   ProjectRepo,
   StepRepo,
   TaskRepo,
   openDb,
 } from "@devpilot/db";
-import type { DbHandle } from "@devpilot/db";
+import type { ConnectorRecord, DbHandle } from "@devpilot/db";
 import {
   captureWorktreeTree,
   checkProjectHealth,
   collectPatch,
   createWorktree,
+  gitExec,
   inspectWorktree,
   registerProject,
+  removeWorktree,
 } from "@devpilot/git";
-import { encodeRpc, stageOf } from "@devpilot/shared";
-import type { TaskEvent, TaskNotification } from "@devpilot/shared";
+import {
+  SentryConfigSchema,
+  deepSeekCostFromEvents,
+  encodeRpc,
+  stageOf,
+} from "@devpilot/shared";
+import type { SentryConfig, TaskEvent, TaskNotification } from "@devpilot/shared";
 import { createRpcServer } from "./rpc.ts";
 
 const SDK_VERSION = "0.3.332";
@@ -88,8 +105,8 @@ function ensureDemoData(d: DbHandle): void {
 
     d.sqlite
       .prepare(
-        `INSERT INTO connectors (id, type, name, config_enc, created_at)
-         VALUES ('c1', 'sentry', 'Sentry', x'00', ?)
+        `INSERT INTO connectors (id, type, name, config_enc, enabled, created_at)
+         VALUES ('c1', 'sentry', 'Sentry', x'00', 0, ?)
          ON CONFLICT(id) DO NOTHING`,
       )
       .run(now);
@@ -118,9 +135,9 @@ function ensureDemoData(d: DbHandle): void {
     const insertIssue = d.sqlite.prepare(
       `INSERT INTO issues
          (id, connector_id, external_id, title, description_md, severity, source_status,
-          local_status, source_url, stack_trace, raw, content_hash, occurrence_count,
+          local_status, source_url, stack_trace, raw, content_hash,
           first_seen_at, last_seen_at, created_at, updated_at, issue_number)
-       VALUES (?, 'c1', ?, ?, ?, ?, 'open', 'unassigned', ?, '[]', '{}', ?, 42, ?, ?, ?, ?, ?)`,
+       VALUES (?, 'c1', ?, ?, ?, ?, 'open', 'unassigned', ?, '[]', '{}', ?, ?, ?, ?, ?, ?)`,
     );
     const bind = d.sqlite.prepare(
       `INSERT INTO issue_project_bindings (issue_id, project_id, source, locked, created_at)
@@ -205,6 +222,10 @@ const projectRepo = new ProjectRepo(handle);
 const tasks = new TaskRepo(handle);
 const steps = new StepRepo(handle);
 const approvals = new ApprovalRepo(handle);
+const issueRepo = new IssueRepo(handle);
+const connectorRepo = new ConnectorRepo(handle);
+const bindingRepo = new BindingRepo(handle);
+migrateConnectorsToProjects();
 
 const emit = (event: unknown): void => {
   process.stdout.write(encodeRpc({ kind: "event", event }) + "\n");
@@ -324,10 +345,16 @@ const manager = createTaskManager({
     get: async (id) => {
       const row = handle.sqlite
         .prepare(
-          "SELECT id, title, description_md, issue_number FROM issues WHERE id = ?",
+          "SELECT id, title, description_md, issue_number, stack_trace FROM issues WHERE id = ?",
         )
         .get(id) as
-        | { id: string; title: string; description_md: string; issue_number: number | null }
+        | {
+            id: string;
+            title: string;
+            description_md: string;
+            issue_number: number | null;
+            stack_trace: string | null;
+          }
         | undefined;
       return row
         ? {
@@ -335,6 +362,7 @@ const manager = createTaskManager({
             title: row.title,
             descriptionMd: row.description_md,
             identifier: row.issue_number ? `DEV-${row.issue_number}` : undefined,
+            stackTrace: row.stack_trace,
           }
         : null;
     },
@@ -402,7 +430,8 @@ interface IssueRow {
 const issueQuery = `
   SELECT i.id, i.issue_number, i.title, i.description_md, i.severity,
          i.source_status, i.local_status, i.source_url, i.stack_trace,
-         i.occurrence_count, i.first_seen_at, i.last_seen_at,
+         i.source_project_slug,
+         i.first_seen_at, i.last_seen_at,
          i.created_at, i.updated_at,
          c.type AS source,
          b.project_id AS project_id, p.name AS project_name,
@@ -440,6 +469,9 @@ function mapIssue(row: IssueRow) {
     status: String(row.local_status),
     sourceUrl: row.source_url ? String(row.source_url) : null,
     stackTrace: row.stack_trace ? String(row.stack_trace) : null,
+    sourceProjectSlug: row.source_project_slug
+      ? String(row.source_project_slug)
+      : null,
     projectId: row.project_id ? String(row.project_id) : null,
     projectName: row.project_name ? String(row.project_name) : null,
     stage: stageOf(taskStatus),
@@ -453,7 +485,6 @@ function mapIssue(row: IssueRow) {
     latestTaskStatus: row.latest_task_status
       ? (String(row.latest_task_status) as TaskStatus)
       : null,
-    occurrenceCount: Number(row.occurrence_count ?? 1),
     firstSeenAt: Number(row.first_seen_at),
     lastSeenAt: Number(row.last_seen_at),
     createdAt: Number(row.created_at),
@@ -622,6 +653,72 @@ function getTask(taskId: string) {
     .prepare("SELECT id FROM approvals WHERE task_id = ? AND status = 'pending' LIMIT 1")
     .get(taskId) as { id: string } | undefined;
 
+  const planHistory = (
+    handle.sqlite
+      .prepare(
+        `SELECT id, status, comment, requested_at, payload FROM approvals
+          WHERE task_id = ? AND gate = 'plan'
+          ORDER BY requested_at ASC`,
+      )
+      .all(taskId) as Array<Record<string, unknown>>
+  ).map((row) => {
+    let summary: string | null = null;
+    try {
+      const parsed = JSON.parse(String(row.payload ?? "{}")) as {
+        summary?: unknown;
+      };
+      summary = typeof parsed.summary === "string" ? parsed.summary : null;
+    } catch {
+      /* 旧数据可能不是 JSON */
+    }
+    return {
+      id: String(row.id),
+      status: String(row.status),
+      comment: row.comment ? String(row.comment) : null,
+      requestedAt: Number(row.requested_at),
+      summary,
+    };
+  });
+
+  // 每个界面步骤的纯执行耗时（不含等待审批）：按 task_step_runs 归并。
+  const STEP_INDEX: Record<string, number> = {
+    FETCH_ISSUE: 0,
+    RESOLVE_PROJECT: 0,
+    CREATE_WORKTREE: 0,
+    INSTALL_DEPS: 0,
+    RUN_PLAN: 1,
+    BASELINE_TESTS: 2,
+    RUN_EXECUTE: 2,
+    RUN_TESTS: 2,
+    VERIFY_TESTS: 3,
+    COLLECT_DIFF: 4,
+    WRITE_REPORT: 4,
+  };
+  const stepTimings = Array.from({ length: 5 }, (_, index) => ({
+    index,
+    elapsedMs: 0,
+    startedAt: null as number | null,
+  }));
+  const runRows = handle.sqlite
+    .prepare(
+      "SELECT step, started_at, finished_at FROM task_step_runs WHERE task_id = ?",
+    )
+    .all(taskId) as Array<{
+    step: string;
+    started_at: number;
+    finished_at: number | null;
+  }>;
+  for (const run of runRows) {
+    const index = STEP_INDEX[run.step];
+    if (index === undefined) continue;
+    const timing = stepTimings[index]!;
+    if (run.finished_at === null) {
+      timing.startedAt = Number(run.started_at);
+    } else {
+      timing.elapsedMs += Math.max(0, Number(run.finished_at) - Number(run.started_at));
+    }
+  }
+
   const diffRow = parseStepOutput(taskId, "COLLECT_DIFF");
   const baseline = parseStepOutput(taskId, "BASELINE_TESTS");
   const verify = parseStepOutput(taskId, "VERIFY_TESTS");
@@ -630,6 +727,8 @@ function getTask(taskId: string) {
     ...taskSummary(row),
     plan: row.plan_json ? JSON.parse(String(row.plan_json)) : null,
     approvalId: approval?.id ?? null,
+    planHistory,
+    stepTimings,
     diff: typeof diffRow?.patch === "string" ? diffRow.patch : null,
     diffStat: typeof diffRow?.stat === "string" ? diffRow.stat : null,
     baseline: baseline
@@ -663,9 +762,11 @@ function listProjects() {
     .prepare(
       `SELECT p.id, p.name, p.path, p.default_branch, p.enabled, p.commands,
               p.allow_bash, p.allow_network, p.use_worktree,
-              (SELECT COUNT(*) FROM issue_project_bindings b
-                WHERE b.project_id = p.id) AS issue_count
-         FROM projects p ORDER BY p.name`,
+              c.enabled AS ds_enabled, c.last_synced_at AS ds_last_synced_at,
+              c.last_error AS ds_last_error, c.last_warning AS ds_last_warning
+         FROM projects p
+         LEFT JOIN connectors c ON c.project_id = p.id AND c.type = 'sentry'
+         ORDER BY p.name`,
     )
     .all() as Array<Record<string, unknown>>;
   return rows.map((row) => ({
@@ -674,11 +775,23 @@ function listProjects() {
     path: String(row.path),
     defaultBranch: String(row.default_branch),
     enabled: Boolean(row.enabled),
-    issueCount: Number(row.issue_count ?? 0),
     commands: row.commands ? String(row.commands) : "{}",
     allowBash: Boolean(row.allow_bash),
     allowNetwork: Boolean(row.allow_network),
     useWorktree: Boolean(row.use_worktree),
+    dataSource:
+      row.ds_enabled === null || row.ds_enabled === undefined
+        ? null
+        : {
+            enabled: Boolean(row.ds_enabled),
+            lastSyncedAt: row.ds_last_synced_at
+              ? Number(row.ds_last_synced_at)
+              : null,
+            lastError: row.ds_last_error ? String(row.ds_last_error) : null,
+            lastWarning: row.ds_last_warning
+              ? String(row.ds_last_warning)
+              : null,
+          },
     demo: String(row.id) === "p1" && String(row.path).endsWith("demo-repo"),
   }));
 }
@@ -775,15 +888,54 @@ function agentStatus() {
   const customProvider = Boolean(
     baseUrl && !baseUrl.includes("api.anthropic.com"),
   );
+  const model =
+    process.env.ANTHROPIC_MODEL ??
+    process.env.ANTHROPIC_DEFAULT_SONNET_MODEL ??
+    null;
+
+  // 近 7 天的 token 用量与自定义端点成本估算（与详情页同一套定价规则）
+  const resultRows = handle.sqlite
+    .prepare(
+      "SELECT ts, payload FROM task_logs WHERE kind = 'result' AND ts >= ?",
+    )
+    .all(since) as Array<{ ts: number; payload: string | null }>;
+  const tokenNumber = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) ? value : 0;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let cacheReadTokens = 0;
+  let cacheCreationTokens = 0;
+  for (const row of resultRows) {
+    try {
+      const payload = JSON.parse(String(row.payload ?? "{}")) as {
+        usage?: Record<string, unknown>;
+      };
+      const usage = payload.usage;
+      if (!usage) continue;
+      inputTokens += tokenNumber(usage.inputTokens);
+      outputTokens += tokenNumber(usage.outputTokens);
+      cacheReadTokens += tokenNumber(usage.cacheReadTokens);
+      cacheCreationTokens += tokenNumber(usage.cacheCreationTokens);
+    } catch {
+      /* 忽略无法解析的历史事件 */
+    }
+  }
+  const estimatedCny = customProvider
+    ? deepSeekCostFromEvents(
+        resultRows.map((row) => ({
+          kind: "result",
+          payload: row.payload,
+          ts: Number(row.ts),
+        })),
+        model,
+      )
+    : null;
 
   return {
     sdkVersion: SDK_VERSION,
     cliVersion: getSetting(handle, "claude_cli_version"),
     provider: customProvider ? "custom" : "anthropic",
-    model:
-      process.env.ANTHROPIC_MODEL ??
-      process.env.ANTHROPIC_DEFAULT_SONNET_MODEL ??
-      null,
+    model,
     // SDK 的 total_cost_usd 按 Claude Code 内置价格估算；自定义端点（DeepSeek 等）不可靠。
     costReliable: !customProvider,
     activeTask: active ? taskSummary(active) : null,
@@ -794,64 +946,18 @@ function agentStatus() {
       finished: Number(aggregate.finished ?? 0),
       avgMs: aggregate.avg_ms ? Number(aggregate.avg_ms) : null,
       costUsd: aggregate.cost ? Number(aggregate.cost) : 0,
+      tokens: {
+        input: inputTokens,
+        output: outputTokens,
+        cacheRead: cacheReadTokens,
+        cacheCreation: cacheCreationTokens,
+        total:
+          inputTokens + outputTokens + cacheReadTokens + cacheCreationTokens,
+      },
+      estimatedCny:
+        estimatedCny && estimatedCny.events > 0 ? estimatedCny.cny : null,
     },
   };
-}
-
-function createIssue(args: {
-  title: string;
-  descriptionMd?: string;
-  severity: string;
-  projectId: string;
-  sourceUrl?: string;
-  stackTrace?: string;
-}) {
-  if (!args.projectId) throw new Error("PROJECT_REQUIRED");
-  const project = handle.sqlite
-    .prepare("SELECT id FROM projects WHERE id = ?")
-    .get(args.projectId);
-  if (!project) throw new Error("PROJECT_NOT_FOUND");
-  const now = Date.now();
-  const id = `iss_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
-
-  const tx = handle.sqlite.transaction(() => {
-    const next = (
-      handle.sqlite
-        .prepare("SELECT COALESCE(MAX(issue_number), 0) + 1 AS n FROM issues")
-        .get() as { n: number }
-    ).n;
-    handle.sqlite
-      .prepare(
-        `INSERT INTO issues
-           (id, connector_id, external_id, title, description_md, severity, source_status,
-            local_status, source_url, stack_trace, raw, content_hash, occurrence_count,
-            first_seen_at, last_seen_at, created_at, updated_at, issue_number)
-         VALUES (?, 'manual', ?, ?, ?, ?, 'open', 'unassigned', ?, ?, '{}', ?, 1, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        id,
-        args.title.trim(),
-        args.descriptionMd ?? "",
-        args.severity,
-        args.sourceUrl ?? null,
-        args.stackTrace ?? null,
-        id,
-        now,
-        now,
-        now,
-        now,
-        next,
-      );
-    handle.sqlite
-      .prepare(
-        `INSERT INTO issue_project_bindings (issue_id, project_id, source, locked, created_at)
-         VALUES (?, ?, 'manual', 1, ?)`,
-      )
-      .run(id, args.projectId, now);
-  });
-  tx();
-  return getIssue(id);
 }
 
 function updateIssue(args: {
@@ -894,6 +1000,7 @@ function updateIssue(args: {
       );
 
     if (args.projectId !== undefined) {
+      if (issueProjectLocked(args.issueId)) throw new Error("PROJECT_LOCKED");
       handle.sqlite
         .prepare("DELETE FROM issue_project_bindings WHERE issue_id = ?")
         .run(args.issueId);
@@ -911,7 +1018,20 @@ function updateIssue(args: {
   return getIssue(args.issueId);
 }
 
+/** 连接器已归属某个项目时，问题不再允许改绑到别的项目。 */
+function issueProjectLocked(issueId: string): boolean {
+  const row = handle.sqlite
+    .prepare(
+      `SELECT 1 AS hit FROM issues i
+         JOIN connectors c ON c.id = i.connector_id
+        WHERE i.id = ? AND c.project_id IS NOT NULL`,
+    )
+    .get(issueId);
+  return Boolean(row);
+}
+
 function bindProject(issueId: string, projectId: string | null) {
+  if (issueProjectLocked(issueId)) throw new Error("PROJECT_LOCKED");
   const tx = handle.sqlite.transaction(() => {
     handle.sqlite
       .prepare("DELETE FROM issue_project_bindings WHERE issue_id = ?")
@@ -927,6 +1047,387 @@ function bindProject(issueId: string, projectId: string | null) {
   });
   tx();
   return getIssue(issueId);
+}
+
+// ---------------------------------------------------------------------------
+// Connectors（Sentry）
+// ---------------------------------------------------------------------------
+
+function maskToken(token: string): string {
+  if (!token) return "";
+  if (token.length <= 12) return "••••";
+  return `${token.slice(0, 8)}…${token.slice(-4)}`;
+}
+
+function readSentryConfig(
+  raw: Record<string, unknown>,
+  options: { requireProject?: boolean } = {},
+): SentryConfig {
+  const parsed = SentryConfigSchema.safeParse(raw);
+  if (!parsed.success) throw new Error("INVALID_CONFIG");
+  const config = parsed.data;
+  if (!config.baseUrl || !config.orgSlug || !config.token) {
+    throw new Error("INVALID_CONFIG");
+  }
+  if (options.requireProject !== false && !config.projectSlug) {
+    throw new Error("PROJECT_SLUG_REQUIRED");
+  }
+  return config;
+}
+
+function dataSourceView(record: ConnectorRecord | null) {
+  if (!record) return null;
+  const config = (record.config ?? {}) as Record<string, unknown>;
+  return {
+    id: record.id,
+    enabled: record.enabled,
+    pollMs: record.pollMs,
+    nextRunAt: record.nextRunAt,
+    attempts: record.attempts,
+    lastError: record.lastError,
+    lastWarning: record.lastWarning,
+    lastSyncedAt: record.lastSyncedAt,
+    config: { ...config, token: maskToken(String(config.token ?? "")) },
+  };
+}
+
+function getDataSource(projectId: string) {
+  return dataSourceView(connectorRepo.getByProject(projectId, "sentry"));
+}
+
+/** 一次性把旧的「全局连接器 + projectMap」拆成每项目一条连接器。 */
+function migrateConnectorsToProjects(): void {
+  if (getSetting(handle, "connector_split_v1") === "1") return;
+
+  const legacy = handle.sqlite
+    .prepare(
+      "SELECT id, name, config_enc, poll_ms FROM connectors WHERE project_id IS NULL AND type = 'sentry'",
+    )
+    .all() as Array<{
+    id: string;
+    name: string;
+    config_enc: Buffer | null;
+    poll_ms: number;
+  }>;
+
+  const tx = handle.sqlite.transaction(() => {
+    for (const row of legacy) {
+      let config: Record<string, unknown> = {};
+      try {
+        config = row.config_enc
+          ? JSON.parse(Buffer.from(row.config_enc).toString("utf8"))
+          : {};
+      } catch {
+        config = {};
+      }
+
+      const projectMap = config.projectMap;
+      if (!projectMap || typeof projectMap !== "object") {
+        handle.sqlite
+          .prepare("UPDATE connectors SET enabled = 0 WHERE id = ?")
+          .run(row.id);
+        continue;
+      }
+
+      const { projectMap: _drop, ...rest } = config;
+      for (const [slug, projectId] of Object.entries(
+        projectMap as Record<string, unknown>,
+      )) {
+        if (typeof projectId !== "string" || !projectId) continue;
+        const project = handle.sqlite
+          .prepare("SELECT id FROM projects WHERE id = ?")
+          .get(projectId);
+        if (!project) continue;
+        if (connectorRepo.getByProject(projectId, "sentry")) continue;
+
+        const newId = `con_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
+        const now = Date.now();
+        handle.sqlite
+          .prepare(
+            `INSERT INTO connectors
+               (id, type, project_id, name, config_enc, enabled, poll_ms, next_run_at, attempts, created_at, updated_at)
+             VALUES (?, 'sentry', ?, ?, ?, 1, ?, ?, 0, ?, ?)`,
+          )
+          .run(
+            newId,
+            projectId,
+            row.name || "Sentry",
+            Buffer.from(
+              JSON.stringify({ ...rest, projectSlug: slug }),
+              "utf8",
+            ),
+            row.poll_ms || 300_000,
+            now,
+            now,
+            now,
+          );
+        handle.sqlite
+          .prepare(
+            "UPDATE issues SET connector_id = ? WHERE connector_id = ? AND source_project_slug = ?",
+          )
+          .run(newId, row.id, slug);
+      }
+
+      handle.sqlite
+        .prepare("UPDATE connectors SET enabled = 0 WHERE id = ?")
+        .run(row.id);
+    }
+    setSetting(handle, "connector_split_v1", "1");
+  });
+  tx();
+}
+
+function makeSentryClient(config: SentryConfig): SentryHttpClient {
+  return new SentryHttpClient({
+    baseUrl: config.baseUrl,
+    orgSlug: config.orgSlug,
+    projectSlug: config.projectSlug,
+    token: config.token,
+    query: config.query,
+    statsPeriod: config.statsPeriod,
+  });
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+type SyncResult = { inserted: number; updated: number };
+const syncRuns = new Map<string, Promise<SyncResult>>();
+
+/** 同一连接器并发同步时复用同一个进行中的 Promise，避免手动/定时互相打断。 */
+function syncConnector(record: ConnectorRecord): Promise<SyncResult> {
+  const running = syncRuns.get(record.id);
+  if (running) return running;
+  const run = doSyncConnector(record).finally(() => syncRuns.delete(record.id));
+  syncRuns.set(record.id, run);
+  return run;
+}
+
+async function doSyncConnector(record: ConnectorRecord): Promise<SyncResult> {
+  {
+    const config = readSentryConfig(record.config);
+    const client = makeSentryClient(config);
+
+    const raws: unknown[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < config.maxPages; page += 1) {
+      const pageResult = await client.listIssues(cursor);
+      raws.push(...pageResult.issues);
+      cursor = pageResult.nextCursor;
+      if (!cursor) break;
+    }
+
+    const issues = raws.map((raw) => normalizeSentryIssue(raw));
+    const report = await issueRepo.ingest({ connectorId: record.id, issues });
+
+    // 数据源属于项目，问题固定绑定到来源项目；已有人工绑定时不会覆盖。
+    let warning: string | null = null;
+    const projectId = record.projectId;
+    if (!projectId) throw new Error("PROJECT_SLUG_REQUIRED");
+    const project = handle.sqlite
+      .prepare("SELECT id, enabled FROM projects WHERE id = ?")
+      .get(projectId) as { id: string; enabled: number } | undefined;
+    if (!project) {
+      throw new Error("PROJECT_NOT_FOUND");
+    }
+    if (!project.enabled) {
+      warning = "PROJECT_DISABLED";
+    }
+    for (const issue of issues) {
+      const issueRowId = issueRepo.idFor(record.id, issue.externalId);
+      if (!issueRowId) continue;
+      await bindingRepo.bind(issueRowId, projectId, "auto");
+    }
+
+    if (config.includeStacktrace) {
+      const inserted = new Set(report.inserted);
+      const targets = [
+        ...report.inserted,
+        ...issueRepo
+          .missingStackTrace(record.id, 50)
+          .map((row) => row.externalId)
+          .filter((externalId) => !inserted.has(externalId)),
+      ].slice(0, 50);
+
+      for (const externalId of targets) {
+        try {
+          const event = await client.fetchLatestEvent(externalId);
+          if (event) {
+            issueRepo.updateStackTrace(
+              record.id,
+              externalId,
+              stackFromEvent(event),
+              fingerprintFromEvent(event),
+            );
+          }
+        } catch (err) {
+          warning = `STACKTRACE_FAILED:${externalId}`;
+          process.stderr.write(`STACKTRACE_FAILED ${externalId} ${String(err)}\n`);
+        }
+        await sleep(120);
+      }
+    }
+
+    const now = Date.now();
+    connectorRepo.setRunResult(record.id, {
+      nextRunAt: now + record.pollMs,
+      attempts: 0,
+      lastError: null,
+      lastWarning: warning,
+      lastSyncedAt: now,
+    });
+    emit({
+      type: "issues_synced",
+      connectorId: record.id,
+      inserted: report.inserted.length,
+      updated: report.updated.length,
+    });
+    return { inserted: report.inserted.length, updated: report.updated.length };
+  }
+}
+
+async function runConnector(record: ConnectorRecord) {
+  try {
+    return await syncConnector(record);
+  } catch (err) {
+    const attempts = record.attempts + 1;
+    connectorRepo.setRunResult(record.id, {
+      nextRunAt: Date.now() + nextDelay(attempts),
+      attempts,
+      lastError: String(err instanceof Error ? err.message : err).slice(0, 500),
+      lastWarning: null,
+      lastSyncedAt: record.lastSyncedAt,
+    });
+    throw err;
+  }
+}
+
+let connectorTickBusy = false;
+async function connectorTick(): Promise<void> {
+  if (connectorTickBusy) return;
+  connectorTickBusy = true;
+  try {
+    for (const record of connectorRepo.due()) {
+      try {
+        await runConnector(record);
+      } catch (err) {
+        process.stderr.write(`CONNECTOR_SYNC_FAILED ${record.id} ${String(err)}\n`);
+      }
+    }
+  } finally {
+    connectorTickBusy = false;
+  }
+}
+
+setInterval(() => void connectorTick(), 30_000);
+setTimeout(() => void connectorTick(), 3_000);
+
+/**
+ * 把旧「全局连接器」名下、属于这个 Sentry 项目的问题迁到项目连接器上，
+ * 避免重新配置数据源后同步出重复问题。
+ */
+function adoptLegacyIssues(
+  connectorId: string,
+  projectSlug: string,
+): Array<{ id: string; externalId: string }> {
+  const orphans = handle.sqlite
+    .prepare(
+      `SELECT i.id, i.external_id FROM issues i
+         JOIN connectors c ON c.id = i.connector_id
+        WHERE c.project_id IS NULL
+          AND c.type = 'sentry'
+          AND i.source_project_slug = ?
+          AND i.connector_id <> ?`,
+    )
+    .all(projectSlug, connectorId) as Array<{
+    id: string;
+    external_id: string;
+  }>;
+
+  const adopted: Array<{ id: string; externalId: string }> = [];
+  for (const row of orphans) {
+    const duplicate = handle.sqlite
+      .prepare("SELECT 1 FROM issues WHERE connector_id = ? AND external_id = ?")
+      .get(connectorId, row.external_id);
+    if (duplicate) {
+      handle.sqlite
+        .prepare("DELETE FROM issue_project_bindings WHERE issue_id = ?")
+        .run(row.id);
+      handle.sqlite.prepare("DELETE FROM issues WHERE id = ?").run(row.id);
+      continue;
+    }
+    handle.sqlite
+      .prepare("UPDATE issues SET connector_id = ? WHERE id = ?")
+      .run(connectorId, row.id);
+    adopted.push({ id: row.id, externalId: row.external_id });
+  }
+  return adopted;
+}
+
+async function updateDataSource(args: {
+  projectId: string;
+  enabled: boolean;
+  config: SentryConfig;
+  pollMs?: number;
+}) {
+  const project = handle.sqlite
+    .prepare("SELECT id FROM projects WHERE id = ?")
+    .get(args.projectId);
+  if (!project) throw new Error("PROJECT_NOT_FOUND");
+
+  const stored = connectorRepo.getByProject(args.projectId, "sentry");
+  const resolved: SentryConfig = {
+    ...args.config,
+    token:
+      args.config.token ||
+      String((stored?.config as Record<string, unknown> | undefined)?.token ?? ""),
+  };
+  readSentryConfig(resolved as unknown as Record<string, unknown>);
+
+  const record = connectorRepo.upsertForProject({
+    projectId: args.projectId,
+    type: "sentry",
+    name: "Sentry",
+    config: resolved as unknown as Record<string, unknown>,
+    pollMs: args.pollMs,
+    enabled: args.enabled,
+  });
+  // 保存后允许立刻参与下一轮调度
+  handle.sqlite
+    .prepare("UPDATE connectors SET next_run_at = ? WHERE id = ?")
+    .run(Date.now(), record.id);
+
+  for (const row of adoptLegacyIssues(record.id, resolved.projectSlug)) {
+    await bindingRepo.bind(row.id, args.projectId, "auto");
+  }
+  return dataSourceView(record);
+}
+
+async function testDataSource(args: {
+  projectId?: string;
+  config: SentryConfig;
+}) {
+  const stored = args.projectId
+    ? connectorRepo.getByProject(args.projectId, "sentry")
+    : null;
+
+  let config = args.config;
+  if (!config.token && stored) {
+    config = {
+      ...config,
+      token: String((stored.config as Record<string, unknown>).token ?? ""),
+    };
+  }
+  if (!config.token) throw new Error("TOKEN_REQUIRED");
+
+  // 测试不要求 projectSlug，但需要能列出组织下的项目供选择
+  const { projectSlug: _ignored, ...rest } = config;
+  return makeSentryClient({ ...rest, projectSlug: "" }).testConnection();
+}
+
+async function syncDataSourceNow(projectId: string) {
+  const record = connectorRepo.getByProject(projectId, "sentry");
+  if (!record) throw new Error("DATA_SOURCE_NOT_CONFIGURED");
+  return runConnector(record);
 }
 
 function removeDemo() {
@@ -964,27 +1465,171 @@ function removeDemo() {
   return { removed: true };
 }
 
+/**
+ * 删除项目及其全部关联数据：问题、绑定、数据源连接器、任务与 worktree。
+ * 有未结束的任务时拒绝，避免删除正在执行的运行目录。
+ */
+async function removeProject(projectId: string) {
+  const project = handle.sqlite
+    .prepare("SELECT id, path FROM projects WHERE id = ?")
+    .get(projectId) as { id: string; path: string } | undefined;
+  if (!project) throw new Error("PROJECT_NOT_FOUND");
+
+  const active = (
+    handle.sqlite
+      .prepare(
+        `SELECT COUNT(*) AS n FROM agent_tasks
+          WHERE project_id = ?
+            AND status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')`,
+      )
+      .get(project.id) as { n: number }
+  ).n;
+  if (active > 0) throw new Error("PROJECT_HAS_ACTIVE_TASKS");
+
+  const taskRows = handle.sqlite
+    .prepare("SELECT id FROM agent_tasks WHERE project_id = ?")
+    .all(project.id) as Array<{ id: string }>;
+  const issueRows = handle.sqlite
+    .prepare(
+      `SELECT DISTINCT id FROM issues
+        WHERE connector_id IN (SELECT id FROM connectors WHERE project_id = ?)
+           OR id IN (SELECT issue_id FROM issue_project_bindings WHERE project_id = ?)`,
+    )
+    .all(project.id, project.id) as Array<{ id: string }>;
+  const worktreeRows = handle.sqlite
+    .prepare("SELECT path FROM worktrees WHERE project_id = ?")
+    .all(project.id) as Array<{ path: string }>;
+
+  const tx = handle.sqlite.transaction(() => {
+    handle.sqlite
+      .prepare(
+        `DELETE FROM knowledge_documents
+          WHERE project_id = ?
+             OR issue_id IN (SELECT issue_id FROM issue_project_bindings WHERE project_id = ?)
+             OR task_id IN (SELECT id FROM agent_tasks WHERE project_id = ?)`,
+      )
+      .run(project.id, project.id, project.id);
+    handle.sqlite
+      .prepare("DELETE FROM agent_tasks WHERE project_id = ?")
+      .run(project.id);
+    handle.sqlite
+      .prepare("DELETE FROM connectors WHERE project_id = ?")
+      .run(project.id);
+    const deleteIssue = handle.sqlite.prepare("DELETE FROM issues WHERE id = ?");
+    for (const row of issueRows) deleteIssue.run(row.id);
+    handle.sqlite
+      .prepare("DELETE FROM issue_project_bindings WHERE project_id = ?")
+      .run(project.id);
+    handle.sqlite.prepare("DELETE FROM projects WHERE id = ?").run(project.id);
+  });
+  tx();
+
+  const removed = new Set<string>();
+  for (const row of worktreeRows) removed.add(row.path);
+  for (const task of taskRows) removed.add(join(worktreeRoot, task.id));
+  for (const path of removed) {
+    if (!existsSync(path)) continue;
+    try {
+      await removeWorktree(path);
+    } catch {
+      rmSync(path, { recursive: true, force: true });
+    }
+  }
+  try {
+    await gitExec(project.path, ["worktree", "prune"]);
+  } catch {
+    /* 项目目录可能已不存在 */
+  }
+
+  if (basename(project.path) === "demo-repo") {
+    rmSync(project.path, { recursive: true, force: true });
+    setSetting(handle, "demo_seeded", "removed");
+  }
+  return { deleted: true };
+}
+
+/**
+ * 删除问题及其历史运行记录、worktree。
+ * 只有任务仍在运行时拒绝；已完成/失败/取消的任务随问题一起清理。
+ */
+async function removeIssue(issueId: string) {
+  const issue = handle.sqlite
+    .prepare("SELECT id FROM issues WHERE id = ?")
+    .get(issueId) as { id: string } | undefined;
+  if (!issue) throw new Error("ISSUE_NOT_FOUND");
+
+  const active = (
+    handle.sqlite
+      .prepare(
+        `SELECT COUNT(*) AS n FROM agent_tasks
+          WHERE issue_id = ?
+            AND status NOT IN ('COMPLETED', 'FAILED', 'CANCELLED')`,
+      )
+      .get(issueId) as { n: number }
+  ).n;
+  if (active > 0) throw new Error("ISSUE_HAS_ACTIVE_TASKS");
+
+  const taskRows = handle.sqlite
+    .prepare("SELECT id FROM agent_tasks WHERE issue_id = ?")
+    .all(issueId) as Array<{ id: string }>;
+  const worktreeRows = handle.sqlite
+    .prepare(
+      `SELECT w.path FROM worktrees w
+         JOIN agent_tasks t ON t.id = w.task_id
+        WHERE t.issue_id = ?`,
+    )
+    .all(issueId) as Array<{ path: string }>;
+  const projectPaths = handle.sqlite
+    .prepare(
+      `SELECT DISTINCT p.path FROM projects p
+         JOIN agent_tasks t ON t.project_id = p.id
+        WHERE t.issue_id = ?`,
+    )
+    .all(issueId) as Array<{ path: string }>;
+
+  const tx = handle.sqlite.transaction(() => {
+    handle.sqlite
+      .prepare(
+        `DELETE FROM knowledge_documents
+          WHERE issue_id = ?
+             OR task_id IN (SELECT id FROM agent_tasks WHERE issue_id = ?)`,
+      )
+      .run(issueId, issueId);
+    handle.sqlite
+      .prepare("DELETE FROM issue_project_bindings WHERE issue_id = ?")
+      .run(issueId);
+    handle.sqlite.prepare("DELETE FROM issues WHERE id = ?").run(issueId);
+  });
+  tx();
+
+  const removed = new Set<string>();
+  for (const row of worktreeRows) removed.add(row.path);
+  for (const task of taskRows) removed.add(join(worktreeRoot, task.id));
+  for (const path of removed) {
+    if (!existsSync(path)) continue;
+    try {
+      await removeWorktree(path);
+    } catch {
+      rmSync(path, { recursive: true, force: true });
+    }
+  }
+  for (const row of projectPaths) {
+    try {
+      await gitExec(row.path, ["worktree", "prune"]);
+    } catch {
+      /* 项目目录可能已不存在 */
+    }
+  }
+  return { deleted: true };
+}
+
 const server = createRpcServer(
   {
     ping: async () => ({ pong: true }),
     "issues.list": async (args) => listIssues((args ?? {}) as never),
     "issues.get": async (args) => getIssue((args as { issueId: string }).issueId),
-    "issues.create": async (args) => createIssue(args as never),
     "issues.update": async (args) => updateIssue(args as never),
-    "issues.delete": async (args) => {
-      const { issueId } = args as { issueId: string };
-      const count = (
-        handle.sqlite
-          .prepare("SELECT COUNT(*) AS n FROM agent_tasks WHERE issue_id = ?")
-          .get(issueId) as { n: number }
-      ).n;
-      if (count > 0) throw new Error("ISSUE_HAS_TASKS");
-      handle.sqlite
-        .prepare("DELETE FROM issue_project_bindings WHERE issue_id = ?")
-        .run(issueId);
-      handle.sqlite.prepare("DELETE FROM issues WHERE id = ?").run(issueId);
-      return { deleted: true };
-    },
+    "issues.delete": async (args) => removeIssue((args as { issueId: string }).issueId),
     "issues.bindProject": async (args) => {
       const { issueId, projectId } = args as {
         issueId: string;
@@ -993,6 +1638,13 @@ const server = createRpcServer(
       return bindProject(issueId, projectId);
     },
     "issues.stats": async () => issueStats(),
+    "projects.dataSource.get": async (args) =>
+      getDataSource((args as { projectId: string }).projectId),
+    "projects.dataSource.update": async (args) =>
+      updateDataSource(args as never),
+    "projects.dataSource.test": async (args) => testDataSource(args as never),
+    "projects.dataSource.syncNow": async (args) =>
+      syncDataSourceNow((args as { projectId: string }).projectId),
     "tasks.list": async (args) => listTasks((args ?? {}) as never),
     "projects.list": async () => listProjects(),
     "projects.health": async (args) => {
@@ -1084,6 +1736,8 @@ const server = createRpcServer(
         );
       return listProjects();
     },
+    "projects.delete": async (args) =>
+      removeProject((args as { id: string }).id),
     "tasks.enqueue": async (args) => {
       const { issueId, projectId } = args as {
         issueId: string;
@@ -1152,8 +1806,18 @@ const server = createRpcServer(
       return logs.since(taskId, sinceId, 500);
     },
     "tasks.approvePlan": async (args) => {
-      const { taskId, approvalId } = args as { taskId: string; approvalId: string };
-      const result = await manager.approvePlan(taskId, approvalId);
+      const { taskId, approvalId, comment, patch } = args as {
+        taskId: string;
+        approvalId: string;
+        comment?: string;
+        patch?: Record<string, unknown>;
+      };
+      const result = await manager.approvePlan(
+        taskId,
+        approvalId,
+        patch,
+        comment?.trim() || null,
+      );
       if (!result.ok) throw new Error(result.error);
       void tick();
       return true;

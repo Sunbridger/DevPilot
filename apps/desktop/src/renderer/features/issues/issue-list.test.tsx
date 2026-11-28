@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { IssueSummary } from "../../lib/types.ts";
+import { IssueList } from "./issue-list.tsx";
+import { navActions, useRoute } from "../../app/navigation.ts";
+
+vi.mock("../../lib/bridge.ts", () => ({
+  call: vi.fn(async () => []),
+  onWorkerEvent: () => () => {},
+}));
+
+function issue(overrides: Partial<IssueSummary> = {}): IssueSummary {
+  return {
+    id: "issue-1",
+    identifier: "DEV-1",
+    number: 1,
+    title: "示例问题",
+    descriptionMd: "",
+    severity: "high",
+    source: "sentry",
+    sourceStatus: "unresolved",
+    status: "open",
+    sourceUrl: null,
+    stackTrace: null,
+    sourceProjectSlug: null,
+    projectId: "project-1",
+    projectName: "demo",
+    stage: "todo",
+    taskId: null,
+    taskStatus: null,
+    taskStep: null,
+    attempt: 0,
+    costUsd: 0,
+    cancelRequested: false,
+    latestTaskId: null,
+    latestTaskStatus: null,
+    firstSeenAt: 0,
+    lastSeenAt: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    ...overrides,
+  };
+}
+
+function RouteProbe() {
+  return <span data-testid="route">{JSON.stringify(useRoute())}</span>;
+}
+
+function renderList(items: IssueSummary[]) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <IssueList issues={items} />
+      <RouteProbe />
+    </QueryClientProvider>,
+  );
+}
+
+describe("IssueList 行操作菜单", () => {
+  beforeEach(() => {
+    navActions.reset({ kind: "issues", filter: {} });
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+  });
+
+  it("点击「编辑问题」打开编辑弹窗，不跳转详情页", async () => {
+    const user = userEvent.setup();
+    renderList([issue()]);
+
+    await user.click(screen.getByLabelText("DEV-1 的更多操作"));
+    await user.click(await screen.findByText("编辑问题"));
+
+    expect(screen.getByText("编辑 DEV-1")).toBeTruthy();
+    expect(screen.getByTestId("route").textContent).toBe(
+      JSON.stringify({ kind: "issues", filter: {} }),
+    );
+  });
+
+  it("点击「删除问题」打开确认框，不跳转详情页", async () => {
+    const user = userEvent.setup();
+    renderList([issue()]);
+
+    await user.click(screen.getByLabelText("DEV-1 的更多操作"));
+    await user.click(await screen.findByText("删除问题"));
+
+    expect(screen.getByText("删除 DEV-1？")).toBeTruthy();
+    expect(screen.getByTestId("route").textContent).toBe(
+      JSON.stringify({ kind: "issues", filter: {} }),
+    );
+  });
+});

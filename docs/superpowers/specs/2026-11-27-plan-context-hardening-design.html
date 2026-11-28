@@ -1,0 +1,435 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>方案多轮修订的上下文加固设计 · DevPilot</title>
+<style>
+  :root {
+    --ink: #1c1c1c;
+    --ink-2: #4a4a4a;
+    --ink-3: #7a7a7a;
+    --line: #e5e5e5;
+    --line-soft: #f0f0f0;
+    --bg: #fbfbfa;
+    --surface: #ffffff;
+    --accent: #2563eb;
+    --accent-soft: #eff4ff;
+    --success: #16803c;
+    --success-soft: #eefaf1;
+    --warn: #9a5b00;
+    --warn-soft: #fff7e8;
+    --danger: #b42318;
+    --danger-soft: #fff1f0;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
+      "Microsoft YaHei", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+  .page { max-width: 980px; margin: 0 auto; padding: 48px 28px 96px; }
+  header.doc { margin-bottom: 40px; }
+  .eyebrow {
+    font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--ink-3); margin: 0 0 8px;
+  }
+  h1 { font-size: 30px; line-height: 1.25; margin: 0 0 10px; letter-spacing: -.01em; }
+  .lede { color: var(--ink-2); margin: 0; max-width: 760px; }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 8px 20px;
+    margin-top: 18px; font-size: 12px; color: var(--ink-3);
+  }
+  .meta span { display: inline-flex; align-items: center; gap: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+  h2 {
+    font-size: 20px; margin: 44px 0 12px; letter-spacing: -.01em;
+    padding-top: 8px;
+  }
+  h3 { font-size: 15px; margin: 26px 0 8px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  small { color: var(--ink-3); }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 10px; padding: 20px 22px; margin: 14px 0;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+  .tag {
+    display: inline-block; font-size: 11px; line-height: 1.6;
+    padding: 1px 8px; border-radius: 999px; vertical-align: 1px;
+    border: 1px solid var(--line); color: var(--ink-2); background: #fff;
+    white-space: nowrap;
+  }
+  .tag.p0 { border-color: #bfd3ff; background: var(--accent-soft); color: var(--accent); }
+  .tag.p1 { border-color: #c9e8d3; background: var(--success-soft); color: var(--success); }
+  .tag.p2 { border-color: #ead9b6; background: var(--warn-soft); color: var(--warn); }
+  .tag.risk { border-color: #f1c9c4; background: var(--danger-soft); color: var(--danger); }
+
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  th { font-weight: 600; color: var(--ink-2); background: #fafafa; font-size: 12.5px; }
+  tr:last-child td { border-bottom: none; }
+  td code, p code, li code { font-family: var(--mono); font-size: 12.5px; background: #f4f4f2; padding: 1px 5px; border-radius: 4px; }
+
+  pre {
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+    background: #f7f7f5; border: 1px solid var(--line-soft);
+    border-radius: 8px; padding: 14px 16px; overflow: auto;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  pre .c { color: var(--ink-3); }
+  pre .k { color: var(--accent); }
+
+  .callout {
+    border-left: 3px solid var(--accent); background: #fff;
+    padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0;
+    font-size: 14px; color: var(--ink-2);
+  }
+  .callout.warn { border-color: #d9a441; }
+  .callout.danger { border-color: #d96056; }
+
+  .flow {
+    display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px;
+    margin: 16px 0;
+  }
+  .flow .node {
+    flex: 1 1 150px; background: var(--surface); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; font-size: 13px;
+  }
+  .flow .node b { display: block; font-size: 12px; color: var(--ink-3); font-weight: 500; }
+
+  .budget {
+    display: flex; height: 14px; border-radius: 7px; overflow: hidden;
+    margin: 10px 0 6px; border: 1px solid var(--line);
+  }
+  .budget span { display: block; }
+  .budget .b1 { background: #cfe0ff; }
+  .budget .b2 { background: #a9c4f8; }
+  .budget .b3 { background: #7ea6ef; }
+  .budget .b4 { background: #5b8be4; }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12px; color: var(--ink-3); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+
+  footer.doc { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<main class="page">
+
+<header class="doc">
+  <p class="eyebrow">Design Spec · DevPilot</p>
+  <h1>方案多轮修订的上下文加固设计</h1>
+  <p class="lede">
+    针对「审批评论反复修改方案」场景，给出上下文构造、约束留存、截断与预算控制的具体方案，
+    避免 Agent 遗忘早期约束、误解指代或因 prompt 膨胀产出错误方案。
+  </p>
+  <div class="meta">
+    <span><i class="dot"></i>2026-11-27</span>
+    <span>范围：Plan Agent prompt 构造 + 审批数据模型</span>
+    <span>状态：待评审</span>
+  </div>
+</header>
+
+<h2>1. 现状</h2>
+<div class="card">
+  <ul>
+    <li>每轮规划都是全新的 SDK 会话，不 resume 上一轮对话，旧方案不会自动进入上下文。</li>
+    <li>历史版本完整持久化在 <code>approvals.payload</code>（SQLite 表，每轮一行，含完整 plan JSON）。</li>
+    <li>当前重新规划时注入：<b>最近一版被驳回方案</b>的规则摘要（≤3000 字符）+ <b>最近 8 条驳回评论</b>（单条 ≤1500、总量 ≤6000 字符）。</li>
+    <li>摘要由代码规则拼接，不是模型总结，因此不存在「摘要再摘要」的漂移。</li>
+  </ul>
+</div>
+
+<h2>2. 风险清单</h2>
+<table>
+  <thead>
+    <tr><th style="width:26%">风险</th><th style="width:40%">触发条件</th><th>后果</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="tag risk">信息丢失</span> 规则压缩</td>
+      <td>方案字段长、evidence 多、摘要超过 3000 字符</td>
+      <td>被驳回的关键细节正好在截断处，Agent 不理解问题所在</td>
+    </tr>
+    <tr>
+      <td><span class="tag risk">版本指代</span> 只看最近一版</td>
+      <td>用户说「回到第 2 版的思路」「不要像上次那样」</td>
+      <td>第 2 版不在 prompt 中，Agent 无法解析指代，凭空猜</td>
+    </tr>
+    <tr>
+      <td><span class="tag risk">约束遗忘</span> 反馈窗口</td>
+      <td>超过 8 条反馈，或总量超 6000 字符</td>
+      <td>早期「必须改 X」被丢弃，后续版本回归旧错误</td>
+    </tr>
+    <tr>
+      <td><span class="tag risk">截断失真</span> 字符截断</td>
+      <td>单条评论超过 1500 字符</td>
+      <td>只保留前半段，关键结论在后半段时被丢掉，且未标注截断</td>
+    </tr>
+    <tr>
+      <td><span class="tag risk">批准备注丢失</span></td>
+      <td>批准时写了备注，之后「重新修复」或继续追问</td>
+      <td>批准备注只留痕，不进入后续规划上下文</td>
+    </tr>
+    <tr>
+      <td><span class="tag risk">跨任务断裂</span></td>
+      <td>同一问题失败后「重新修复」</td>
+      <td>新任务从零开始，之前确认过的约束全部丢失</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. 总体方案</h2>
+<p>
+  核心思路：<b>把「无限增长的对话」改成「有预算的结构化记忆」</b>。
+  评论不再扁平拼接，而是按版本归档；已被确认的要求沉淀为「约束清单」，独立于反馈窗口；
+  prompt 按固定预算分配，截断有标记、可观测。
+</p>
+
+<div class="flow">
+  <div class="node"><b>输入</b>审批评论 / 批准备注 / 手动约束</div>
+  <div class="node"><b>归档</b>按版本绑定 → 约束提取</div>
+  <div class="node"><b>记忆</b>最近 N 版方案摘要 + 活跃约束</div>
+  <div class="node"><b>生成</b>按预算拼装 prompt → Plan Agent</div>
+</div>
+
+<h3>3.1 按版本呈现，而不是扁平评论列表</h3>
+<div class="card">
+  <p>prompt 中把「方案版本」与「该版本收到的反馈」绑定展示，最近 2 版，每版独立预算：</p>
+<pre><span class="c"># 上一版方案（v3，已驳回，请在其基础上修正）</span>
+摘要：…
+根因：…
+证据：
+- src/errors.ts:59 直接 throw 未包装
+拟改文件：
+- src/errors.ts: 补充 fetch 状态检查
+步骤：
+1. …
+<span class="c"># v3 收到的反馈</span>
+1. 不要动 App.tsx，只在 errors.ts 里处理
+2. 保留现有 ApiError 类型
+
+<span class="c"># 更早版本（v2，已驳回，仅保留结论）</span>
+摘要：…
+收到的反馈：…
+
+<span class="c"># 仍有效的约束（跨版本）</span>
+- 不要修改 App.tsx
+- 保留 ApiError 类型
+- 只处理 url 为空的分支
+
+<span class="c"># 最新反馈（本轮）</span>
+1. …</pre>
+  <p><small>版本摘要由规则生成（同现有 compactPlan），但每版单独截断并标记，避免多版拼在一起后丢失版本边界。</small></p>
+</div>
+
+<h3>3.2 约束清单（Constraint Ledger）</h3>
+<div class="card">
+  <p>
+    每条驳回评论、每条批准备注默认沉淀为一条候选约束。约束独立于反馈窗口，
+    <b>每一轮都会注入所有 active 约束</b>，从而解决「早期约束被窗口丢弃」的问题。
+  </p>
+  <table>
+    <thead><tr><th>字段</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>id</code></td><td>主键</td></tr>
+      <tr><td><code>issue_id</code></td><td>挂在问题上，支持「重新修复」跨任务继承</td></tr>
+      <tr><td><code>task_id</code></td><td>产生该约束的任务（可空）</td></tr>
+      <tr><td><code>text</code></td><td>约束文本（评论原文或人工整理）</td></tr>
+      <tr><td><code>source</code></td><td><code>reject_comment</code> / <code>approve_note</code> / <code>manual</code></td></tr>
+      <tr><td><code>status</code></td><td><code>active</code> / <code>resolved</code> / <code>dropped</code></td></tr>
+      <tr><td><code>source_round</code></td><td>来自第几版方案的反馈</td></tr>
+      <tr><td><code>created_at</code></td><td>epoch ms</td></tr>
+    </tbody>
+  </table>
+  <p><b>生命周期：</b>驳回评论 → 自动写入 <code>active</code>；用户手动标记或后续规划确认已满足 → <code>resolved</code>；重复/无效 → <code>dropped</code>。重新修复时同一 issue 的 active 约束自动继承。</p>
+  <p><b>MVP 取舍：</b>先不做模型自动判定是否满足，由用户或后续人工整理；规则上把每条评论原样入库，避免错误过滤。</p>
+</div>
+
+<h3>3.3 截断策略：按段落，保留首尾，显式标记</h3>
+<div class="card">
+  <ul>
+    <li>评论/证据按段落切分，超预算时保留<b>首段 + 尾段</b>（结论通常在末尾），中间替换为 <code>[…已省略 N 段…]</code>。</li>
+    <li>任何截断都显式写入标记，不允许「静默截断」。</li>
+    <li>单条评论预算 1500 字符 → 建议提高到 2500，并做首尾保留。</li>
+    <li>版本摘要每版 ≤2000 字符；只对最近 2 版生成完整摘要，更早版本仅保留「一句话结论」。</li>
+  </ul>
+</div>
+
+<h3>3.4 Prompt 预算</h3>
+<div class="card">
+  <p>在「问题 + 堆栈」之外，历史与约束部分固定预算 9000 字符，按优先级分配：</p>
+  <div class="budget">
+    <span class="b1" style="width:22%"></span>
+    <span class="b2" style="width:39%"></span>
+    <span class="b3" style="width:17%"></span>
+    <span class="b4" style="width:22%"></span>
+  </div>
+  <div class="legend">
+    <span><i style="background:#cfe0ff"></i>约束清单 2000</span>
+    <span><i style="background:#a9c4f8"></i>最近 2 版方案 3500</span>
+    <span><i style="background:#7ea6ef"></i>历史反馈 1500</span>
+    <span><i style="background:#5b8be4"></i>最新本轮反馈 2000</span>
+  </div>
+  <table>
+    <thead><tr><th>区块</th><th>上限</th><th>裁剪顺序</th></tr></thead>
+    <tbody>
+      <tr><td>活跃约束</td><td>2000 字符</td><td>先保留最近创建的；标记为 active 的全量尽量保留</td></tr>
+      <tr><td>最近 2 版方案</td><td>3500 字符</td><td>v(n-1) 完整 → v(n-2) 完整 → 更早仅一句结论</td></tr>
+      <tr><td>历史反馈</td><td>1500 字符</td><td>从最新往前；已被约束吸收的评论可跳过</td></tr>
+      <tr><td>本轮反馈</td><td>2000 字符</td><td>必带；超长按首尾保留</td></tr>
+    </tbody>
+  </table>
+  <p><small>预算以字符计，中文约 1 字符 ≈ 1 token、英文约 4 字符 ≈ 1 token；实现时可用简单估算 + 上限保险。</small></p>
+</div>
+
+<h3>3.5 批准备注</h3>
+<div class="card">
+  <ul>
+    <li>批准时的备注同时写入 <code>approvals.comment</code>（留痕，现有）与约束清单（<code>source = approve_note</code>）。</li>
+    <li>这样即便之后重新规划或「重新修复」，批准时的额外要求仍会作为约束注入。</li>
+  </ul>
+</div>
+
+<h2>4. 数据模型变更</h2>
+<pre><span class="k">-- 迁移：0009_plan_constraints.sql</span>
+CREATE TABLE IF NOT EXISTS plan_constraints (
+  id            TEXT PRIMARY KEY,
+  issue_id      TEXT NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+  task_id       TEXT REFERENCES agent_tasks(id) ON DELETE SET NULL,
+  text          TEXT NOT NULL,
+  source        TEXT NOT NULL CHECK (source IN ('reject_comment','approve_note','manual')),
+  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','resolved','dropped')),
+  source_round  INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_plan_constraints_issue
+  ON plan_constraints(issue_id, status, created_at DESC);</pre>
+  <div class="callout">
+    <b>兼容：</b>历史审批记录保持不动；约束表从上线后开始积累。需要回填时可用现有
+    <code>approvals.comment</code> 生成一批 active 约束（一次性脚本，可重复执行、幂等）。
+  </div>
+
+<h2>5. 代码改动点</h2>
+<table>
+  <thead><tr><th style="width:34%">位置</th><th>改动</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><code>packages/db/src/migrations/0009_*.sql</code></td>
+      <td>新增约束表与索引</td>
+    </tr>
+    <tr>
+      <td><code>packages/db/src/repositories/constraints.ts</code></td>
+      <td>新增 <code>ConstraintRepo</code>：list/insert/resolve/drop</td>
+    </tr>
+    <tr>
+      <td><code>packages/core/src/ports.ts</code></td>
+      <td>新增 <code>ConstraintStore</code>；TaskManagerDeps 增加 constraints</td>
+    </tr>
+    <tr>
+      <td><code>packages/core/src/task-manager.ts</code></td>
+      <td>
+        重构 <code>planPrompt</code>：按版本分组、约束清单、区块预算与截断标记；
+        新增 <code>buildPlanContext()</code> 纯函数便于单测
+      </td>
+    </tr>
+    <tr>
+      <td><code>apps/worker/src/bootstrap.ts</code></td>
+      <td>
+        装配 ConstraintRepo；<code>rejectPlan</code> 写入约束；
+        <code>approvePlan</code> 的备注写约束；prompt 元数据记录到 task_logs
+      </td>
+    </tr>
+    <tr>
+      <td>renderer <code>plan-review.tsx</code></td>
+      <td>
+        讨论区显示「已固化约束」列表（可手动标记 resolved/dropped，P2）；
+        显示「本次规划参考了 N 版方案、M 条约束」
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>6. 分阶段实施</h2>
+<div class="grid">
+  <div class="card">
+    <h3><span class="tag p0">P0</span> 低风险、当轮可做</h3>
+    <ul>
+      <li>最近 2 版方案摘要（替代只取 1 版）</li>
+      <li>反馈按版本绑定展示</li>
+      <li>段落截断 + 首尾保留 + 显式标记</li>
+      <li>prompt 区块预算与元数据日志</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3><span class="tag p1">P1</span> 核心记忆</h3>
+    <ul>
+      <li>约束表 + 注入 active 约束</li>
+      <li>驳回评论 / 批准备注自动入库</li>
+      <li>重新修复时按 issue 继承约束</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3><span class="tag p2">P2</span> 体验增强</h3>
+    <ul>
+      <li>讨论区管理约束（resolve/drop）</li>
+      <li>历史版本查看与差异对比</li>
+      <li>相似评论合并、去重</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>不采用</h3>
+    <ul>
+      <li>把全部历史方案塞进 prompt：体积不可控</li>
+      <li>模型链式摘要旧方案：漂移、额外成本、不可解释</li>
+      <li>无限保留全部评论：预算必然超限</li>
+    </ul>
+  </div>
+</div>
+
+<h2>7. 验收与测试</h2>
+<div class="card">
+  <ul>
+    <li><b>单测（纯函数）：</b><code>buildPlanContext</code> 给定 10 轮审批数据，断言：
+      <ul>
+        <li>含最近 2 版摘要与对应反馈；</li>
+        <li>超预算时按约定顺序裁剪，截断处有标记；</li>
+        <li>active 约束全部保留（在预算内），resolved/dropped 不出现。</li>
+      </ul>
+    </li>
+    <li><b>回归场景：</b>第 10 轮评论「回到第 2 版思路」且第 2 版已不在窗口 → 第 2 版约束仍以约束条目形式存在。</li>
+    <li><b>迁移测试：</b>0009 在旧库上执行成功，重复执行幂等；既有 approvals 不受影响。</li>
+    <li><b>观测：</b>每轮 plan 日志记录 <code>promptChars / versions / constraints / truncatedBlocks</code>，异常可追溯。</li>
+  </ul>
+</div>
+
+<h2>8. 权衡</h2>
+<div class="card">
+  <ul>
+    <li><b>约束自动入库的噪声：</b>每条评论都变约束会积累冗余；P2 前先接受，靠 UI 管理兜底。</li>
+    <li><b>摘要仍是规则生成：</b>可能遗漏语义；换取可预测与零成本，必要时 P2 再评估模型摘要。</li>
+    <li><b>更多历史 ≠ 更高质量：</b>保留最近 2 版是经验平衡；过多旧版本可能诱导 Agent 反复摇摆。</li>
+  </ul>
+</div>
+
+<footer class="doc">
+  DevPilot · 方案上下文加固 · 2026-11-27 · 该文档仅为设计讨论，不含实现代码变更。
+</footer>
+
+</main>
+</body>
+</html>

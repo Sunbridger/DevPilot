@@ -1,0 +1,1294 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevPilot 自测阶段重构方案</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --surface-2: #fafbfc;
+    --ink: #15171c;
+    --ink-2: #464b55;
+    --ink-3: #6d7280;
+    --ink-4: #9aa0ab;
+    --line: #e4e6eb;
+    --line-soft: #eef0f3;
+    --accent: #2e5bd7;
+    --accent-soft: #eef2fd;
+    --accent-line: #c9d6f8;
+    --success: #1f7a51;
+    --success-soft: #eaf6ef;
+    --danger: #b4362b;
+    --danger-soft: #fbeeec;
+    --warning: #936012;
+    --warning-soft: #fbf3e3;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 28px; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.72 var(--sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+  .wrap {
+    display: grid;
+    grid-template-columns: 228px minmax(0, 920px);
+    gap: 56px;
+    max-width: 1260px;
+    margin: 0 auto;
+    padding: 44px 32px 120px;
+  }
+
+  /* ---------- TOC ---------- */
+  .toc {
+    position: sticky;
+    top: 32px;
+    align-self: start;
+    padding-top: 8px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .toc-label {
+    margin: 0 0 10px;
+    font-size: 11px;
+    letter-spacing: .08em;
+    color: var(--ink-4);
+    text-transform: uppercase;
+  }
+  .toc a {
+    display: block;
+    padding: 5px 10px;
+    margin-left: -10px;
+    border-radius: 6px;
+    color: var(--ink-3);
+  }
+  .toc a:hover {
+    background: var(--surface);
+    color: var(--ink);
+    text-decoration: none;
+  }
+  .toc a.sub { padding-left: 22px; font-size: 12px; }
+  .toc .divider { height: 1px; background: var(--line); margin: 14px 0; }
+
+  /* ---------- Header ---------- */
+  header.doc {
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 40px;
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .eyebrow::before {
+    content: "";
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  h1 {
+    margin: 14px 0 12px;
+    font-size: 34px;
+    line-height: 1.22;
+    letter-spacing: -.02em;
+    font-weight: 700;
+  }
+  .subtitle {
+    margin: 0 0 20px;
+    max-width: 720px;
+    font-size: 17px;
+    line-height: 1.65;
+    color: var(--ink-2);
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface);
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+  .chip strong { color: var(--ink-2); font-weight: 600; }
+
+  /* ---------- Typography ---------- */
+  main { min-width: 0; }
+  section { margin: 0 0 56px; }
+  h2 {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin: 0 0 18px;
+    font-size: 23px;
+    line-height: 1.35;
+    letter-spacing: -.01em;
+    font-weight: 680;
+  }
+  h2 .no {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--accent);
+    letter-spacing: .02em;
+  }
+  h3 {
+    margin: 30px 0 10px;
+    font-size: 16.5px;
+    line-height: 1.4;
+    font-weight: 650;
+  }
+  h4 {
+    margin: 22px 0 6px;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--ink-2);
+  }
+  p { margin: 0 0 13px; }
+  ul, ol { margin: 0 0 14px; padding-left: 22px; }
+  li { margin: 4px 0; }
+  li::marker { color: var(--ink-4); }
+  strong { font-weight: 650; }
+  .muted { color: var(--ink-3); }
+  .small { font-size: 13px; }
+
+  code {
+    font-family: var(--mono);
+    font-size: .88em;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--surface-2);
+    border: 1px solid var(--line-soft);
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  pre {
+    margin: 12px 0 20px;
+    padding: 16px 18px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    font: 12.5px/1.65 var(--mono);
+    color: var(--ink-2);
+  }
+  pre code {
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: inherit;
+    white-space: pre;
+  }
+  pre .c { color: var(--ink-4); }
+  pre .k { color: var(--accent); }
+  pre .s { color: var(--success); }
+  pre .w { color: var(--warning); }
+  pre .e { color: var(--danger); }
+
+  /* ---------- Callouts ---------- */
+  .callout {
+    margin: 18px 0 22px;
+    padding: 14px 18px;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--ink-4);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout .title {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--ink-2);
+  }
+  .callout.accent { border-left-color: var(--accent); background: var(--accent-soft); }
+  .callout.accent .title { color: var(--accent); }
+  .callout.warn { border-left-color: var(--warning); background: var(--warning-soft); }
+  .callout.warn .title { color: var(--warning); }
+  .callout.bad { border-left-color: var(--danger); background: var(--danger-soft); }
+  .callout.bad .title { color: var(--danger); }
+  .callout.good { border-left-color: var(--success); background: var(--success-soft); }
+  .callout.good .title { color: var(--success); }
+
+  /* ---------- Grid cards ---------- */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 18px 0 24px;
+  }
+  .cards.two { grid-template-columns: repeat(2, 1fr); }
+  .card {
+    padding: 16px 16px 14px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .card .k {
+    margin-bottom: 6px;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--accent);
+  }
+  .card p { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); }
+
+  /* ---------- Tables ---------- */
+  .table-wrap {
+    margin: 14px 0 24px;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  th, td {
+    padding: 11px 14px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  th {
+    background: var(--surface-2);
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: 0; }
+  td:first-child { color: var(--ink); }
+  td code { white-space: nowrap; }
+  .nowrap { white-space: nowrap; }
+  .center { text-align: center; }
+
+  /* ---------- Grades ---------- */
+  .grade {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 26px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    border: 1px solid transparent;
+  }
+  .g-a { color: var(--success); background: var(--success-soft); border-color: #cfe9d9; }
+  .g-b { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+  .g-c { color: var(--warning); background: var(--warning-soft); border-color: #efdfba; }
+  .g-d { color: var(--ink-3); background: var(--surface-2); border-color: var(--line); }
+  .g-f { color: var(--danger); background: var(--danger-soft); border-color: #efc9c4; }
+
+  /* ---------- Flow ---------- */
+  .flow {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    margin: 20px 0 26px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .flow .step {
+    flex: 1 0 128px;
+    padding: 13px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface);
+  }
+  .flow .step .n {
+    display: block;
+    margin-bottom: 4px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    color: var(--ink-4);
+  }
+  .flow .step strong {
+    display: block;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .flow .step span {
+    display: block;
+    margin-top: 3px;
+    font-size: 11.5px;
+    color: var(--ink-3);
+    line-height: 1.45;
+  }
+  .flow .arrow {
+    flex: 0 0 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-4);
+    font-size: 13px;
+  }
+  .flow .step.hot { border-color: var(--accent-line); background: var(--accent-soft); }
+  .flow .step.hot .n { color: var(--accent); }
+
+  /* ---------- Layer stack ---------- */
+  .layers { margin: 18px 0 24px; display: grid; gap: 8px; }
+  .layer {
+    display: grid;
+    grid-template-columns: 74px 1fr auto;
+    gap: 14px;
+    align-items: center;
+    padding: 12px 15px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--surface);
+  }
+  .layer .id {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .layer .desc { font-size: 13.5px; line-height: 1.5; }
+  .layer .desc b { display: block; font-size: 13.5px; }
+  .layer .desc span { color: var(--ink-3); font-size: 12.5px; }
+  .layer .cost {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-4);
+    white-space: nowrap;
+  }
+  .layer.core { border-color: var(--accent-line); }
+
+  /* ---------- Verdict matrix ---------- */
+  .matrix td:first-child { color: var(--ink-2); }
+  .matrix .yes { color: var(--success); font-weight: 600; }
+  .matrix .no { color: var(--danger); font-weight: 600; }
+  .matrix .dim { color: var(--ink-4); }
+
+  /* ---------- UI mock ---------- */
+  .mock {
+    margin: 18px 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgb(15 23 42 / .04), 0 6px 20px rgb(15 23 42 / .05);
+  }
+  .mock-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .mock-head .t { font-size: 13.5px; font-weight: 650; }
+  .mock-head .spacer { flex: 1; }
+  .mock-row {
+    display: grid;
+    grid-template-columns: 1.25fr .7fr .7fr 1fr;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line-soft);
+    font-size: 12.5px;
+  }
+  .mock-row.head {
+    background: var(--surface-2);
+    color: var(--ink-3);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .mock-row:last-child { border-bottom: 0; }
+  .ok { color: var(--success); }
+  .bad { color: var(--danger); }
+  .warn { color: var(--warning); }
+  .mock-foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 11px 16px;
+    background: var(--surface-2);
+    border-top: 1px solid var(--line-soft);
+    font-size: 11.5px;
+    color: var(--ink-3);
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .pill.a { color: var(--success); background: var(--success-soft); }
+  .pill.c { color: var(--warning); background: var(--warning-soft); }
+
+  /* ---------- Phases ---------- */
+  .phase {
+    margin: 16px 0;
+    padding: 18px 20px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+  .phase-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .phase-head .tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .phase-head h3 { margin: 0; font-size: 15.5px; }
+  .phase-head .eff {
+    margin-left: auto;
+    font-size: 11.5px;
+    color: var(--ink-4);
+    white-space: nowrap;
+  }
+  .phase ul { margin-bottom: 0; font-size: 13.5px; }
+  .phase .done {
+    margin: 10px 0 0;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  /* ---------- Misc ---------- */
+  .rule { height: 1px; background: var(--line); border: 0; margin: 34px 0; }
+  .footer {
+    margin-top: 64px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    font-size: 12px;
+    color: var(--ink-4);
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .anchor { scroll-margin-top: 24px; }
+
+  @media (max-width: 980px) {
+    .wrap { grid-template-columns: 1fr; gap: 0; padding: 28px 20px 80px; }
+    .toc { display: none; }
+    h1 { font-size: 28px; }
+    .cards, .cards.two { grid-template-columns: 1fr; }
+    .layer { grid-template-columns: 62px 1fr; }
+    .layer .cost { display: none; }
+    .mock-row { grid-template-columns: 1.4fr .8fr 1fr; }
+    .mock-row > *:nth-child(3) { display: none; }
+  }
+
+  @media print {
+    body { background: #fff; }
+    .wrap { display: block; padding: 0; max-width: none; }
+    .toc { display: none; }
+    section { break-inside: avoid-page; }
+    .table-wrap, .mock, .phase { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <nav class="toc">
+    <p class="toc-label">目录</p>
+    <a href="#summary">01 · 结论先行</a>
+    <a href="#current">02 · 现状与缺口</a>
+    <a href="#principles">03 · 设计原则</a>
+    <a href="#architecture">04 · 目标架构</a>
+    <a href="#contract">05 · 验证契约</a>
+    <a href="#layers">06 · 分层检查</a>
+    <a href="#replay">07 · 基线回放</a>
+    <a href="#judge">08 · 判定与分级</a>
+    <a href="#retry">09 · 失败与重试</a>
+    <a href="#trust">10 · 信任边界</a>
+    <a href="#data">11 · 数据与接口</a>
+    <a href="#ui">12 · 界面呈现</a>
+    <a href="#phases">13 · 落地计划</a>
+    <a href="#alternatives">14 · 方案对比</a>
+    <a href="#risks">15 · 风险与未决</a>
+    <a href="#appendix">附录 · 报告示例</a>
+  </nav>
+
+  <main>
+
+    <header class="doc">
+      <div class="eyebrow">DevPilot · 设计提案</div>
+      <h1>让自测成为证据：验证阶段重构方案</h1>
+      <p class="subtitle">
+        当前自测只是在执行前后各跑一次 <code>npm test</code>，用退出码判断成败。它能回答“之前红不红、现在绿不绿”，却回答不了三个更重要的问题：问题真的被复现并修好了吗？有没有引入新的失败？这份结论可信吗？
+      </p>
+      <div class="meta">
+        <span class="chip"><strong>版本</strong> v1</span>
+        <span class="chip"><strong>日期</strong> 2026-11-27</span>
+        <span class="chip"><strong>范围</strong> VERIFYING 阶段 + Plan 契约 + UI</span>
+        <span class="chip"><strong>状态</strong> 待评审</span>
+      </div>
+    </header>
+
+    <!-- ============================================================ -->
+    <section id="summary" class="anchor">
+      <h2><span class="no">01</span>结论先行</h2>
+      <p>
+        把 VERIFYING 从「一次命令 + exit code」升级为「<strong>验证契约 + 分层检查 + 基线回放 + 结构化判定 + 证据分级</strong>」。核心不是多跑几条命令，而是让每条结论都能指向具体证据。
+      </p>
+
+      <div class="cards">
+        <div class="card">
+          <div class="k">证明根因</div>
+          <p>用 fail-to-pass 证明：目标复现用例在修改前失败、修改后通过。新写的测试也能通过基线回放获得同样证明。</p>
+        </div>
+        <div class="card">
+          <div class="k">证明无回归</div>
+          <p>按用例集合比较前后结果，区分新增失败、仍失败、消失与跳过；允许与本次改动无关的既有失败继续存在。</p>
+        </div>
+        <div class="card">
+          <div class="k">证明可信</div>
+          <p>测试改动、跳过用例、超时、环境漂移都进入风险清单；按证据强弱给出 A–D 等级，弱证据不冒充强证据。</p>
+        </div>
+      </div>
+
+      <div class="callout accent">
+        <span class="title">一句话</span>
+        <p>退出码只是校验和，不是判决。真正的判决来自「修改前后用例集合的差异」以及「复现用例是否被基线回放证实」。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="current" class="anchor">
+      <h2><span class="no">02</span>现状与缺口</h2>
+
+      <p>当前链路很短：</p>
+
+      <div class="flow">
+        <div class="step"><span class="n">BEFORE</span><strong>BASELINE_TESTS</strong><span>执行前跑一次项目 <code>baseline</code> 命令，记录 exit code 与输出</span></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="n">EXECUTE</span><strong>Agent 改代码</strong><span>按已批准 Plan 修改，允许自己跑测试</span></div>
+        <div class="arrow">→</div>
+        <div class="step hot"><span class="n">VERIFY</span><strong>跑一次 <code>test</code></strong><span>120 秒超时，只看退出码</span></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="n">JUDGE</span><strong>0 即通过</strong><span>失败则重试 execute，最多 2 次</span></div>
+      </div>
+
+      <p class="small muted">代码位置：<code>packages/core/src/task-manager.ts:286-408</code>（baseline / finishVerification）、<code>apps/worker/src/bootstrap.ts:245-280</code>（命令执行与 120s 超时）、<code>apps/desktop/src/renderer/features/runs/verify-card.tsx</code>（结果展示）。</p>
+
+      <h3>具体缺口</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th style="width:26%">缺口</th><th>后果</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>只看退出码</b></td>
+              <td>无法知道具体哪些用例由红转绿、哪些新失败；测试 runner 吞错或 <code>--passWithNoTests</code> 也会被当成通过。</td>
+            </tr>
+            <tr>
+              <td><b>没有复现证明</b></td>
+              <td>Plan 里的 <code>repro</code> 字段（existing_test / new_test）已经采集，但验证阶段完全没用。新加测试无法证明它真的覆盖了这个 bug。</td>
+            </tr>
+            <tr>
+              <td><b>既有失败即死锁</b></td>
+              <td>只要仓库里存在一个与本次改动无关的失败用例，<code>verify.exitCode !== 0</code> 就永远触发重试/失败，任务无法完成。</td>
+            </tr>
+            <tr>
+              <td><b>没有静态与构建层</b></td>
+              <td>类型错误、lint、build 失败可能被测试漏过；macOS 打包类问题直到人工发现。</td>
+            </tr>
+            <tr>
+              <td><b>测试可被改绿</b></td>
+              <td>删除断言、加 <code>.skip</code>、批量更新快照、改测试配置都能让命令变绿。目前只硬拦了 <code>.gitignore</code>。</td>
+            </tr>
+            <tr>
+              <td><b>无 flaky 处理</b></td>
+              <td>一次偶发失败就消耗一次 attempt，甚至把正确修复判成失败。</td>
+            </tr>
+            <tr>
+              <td><b>重试没有反馈</b></td>
+              <td>第二次 execute 只是重复原计划，Agent 不知道哪些用例、哪一行类型检查失败。</td>
+            </tr>
+            <tr>
+              <td><b>证据强弱不可见</b></td>
+              <td>UI 只有「根因已验证 / 结果可疑」，无法解释凭什么、缺什么。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="principles" class="anchor">
+      <h2><span class="no">03</span>设计原则</h2>
+      <div class="cards two">
+        <div class="card"><div class="k">证据优先</div><p>每条结论必须可追溯到具体检查、具体用例、具体输出。拒绝“命令绿了所以好了”。</p></div>
+        <div class="card"><div class="k">证明根因，而不只是变绿</div><p>最强证据是目标用例在修改前失败、修改后通过；没有复现时，只能给出较弱的等级。</p></div>
+        <div class="card"><div class="k">确定性判定</div><p>跑命令的是 worker，做判决的是纯函数。Agent 可以解释，但不能自己宣布通过。</p></div>
+        <div class="card"><div class="k">分层、快速失败</div><p>静态检查先跑，目标用例其次，全量回归最后；省时间，也让失败更具体。</p></div>
+        <div class="card"><div class="k">测试是信任边界</div><p>Agent 可以写测试，但不能靠削弱测试来变绿。测试改动需要额外证明或人工批准。</p></div>
+        <div class="card"><div class="k">弱证据不冒充强证据</div><p>没有复现的“全绿”仍然完成，但必须带黄色标记，让人知道它只证明了没有回归。</p></div>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="architecture" class="anchor">
+      <h2><span class="no">04</span>目标架构</h2>
+
+      <div class="flow">
+        <div class="step hot"><span class="n">PLAN</span><strong>写下验证契约</strong><span>复现目标、检查清单、验收条件；随 Plan 一起人工审批</span></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="n">BASELINE</span><strong>记录修改前</strong><span>逐检查记录结果、用例集合、环境指纹</span></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="n">EXECUTE</span><strong>Agent 改代码</strong><span>同一契约约束改动范围</span></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="n">CHECKS</span><strong>分层执行</strong><span>静态 → 复现 → 回归 → 构建 / 冒烟</span></div>
+        <div class="arrow">→</div>
+        <div class="step hot"><span class="n">JUDGE</span><strong>集合比对 + 回放</strong><span>纯函数给出 verdict 与证据等级</span></div>
+        <div class="arrow">→</div>
+        <div class="step"><span class="n">REPORT</span><strong>报告落库</strong><span>UI 展示逐项证据；弱证据进入人工确认</span></div>
+      </div>
+
+      <p>状态机保持不变：外层仍然是 <code>EXECUTING → VERIFYING → COMPLETED / FAILED</code>。变化发生在 VERIFYING 内部：它从「一个命令」变成一个可观测的检查流水线，并产出结构化报告。</p>
+
+      <div class="callout">
+        <span class="title">为什么不新增状态</span>
+        <p>状态机是任务生命周期的唯一来源，验证内部的多阶段属于步骤细节。新增 <code>VERIFY_STATIC / VERIFY_REPRO</code> 等状态会扩散到 transition 表、租约与 UI，收益不足以抵消复杂度。用 <code>step_runs</code> 记录每个检查即可。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="contract" class="anchor">
+      <h2><span class="no">05</span>验证契约：在 Plan 阶段定义“怎样算修好”</h2>
+
+      <p>验证不应该等代码写完才想。Plan 阶段已经在收集 <code>repro</code> 与 <code>testPlan</code>，把它们升级为可执行的契约，并随 Plan 一起审批。</p>
+
+      <pre><code><span class="c">// FixPlanSchema 新增字段（节选）</span>
+{
+  <span class="k">"verification"</span>: {
+    <span class="k">"repro"</span>: {
+      <span class="k">"strategy"</span>: <span class="s">"existing_test"</span>,          <span class="c">// existing_test | new_test | manual | none</span>
+      <span class="k">"target"</span>: { <span class="k">"file"</span>: <span class="s">"packages/core/test/transition.test.ts"</span>,
+                  <span class="k">"name"</span>: <span class="s">"rejects invalid transition"</span> },
+      <span class="k">"expected"</span>: <span class="s">"fail-before-pass-after"</span>
+    },
+    <span class="k">"checks"</span>: [
+      { <span class="k">"id"</span>: <span class="s">"typecheck"</span>, <span class="k">"kind"</span>: <span class="s">"static"</span>,     <span class="k">"required"</span>: <span class="k">true</span> },
+      { <span class="k">"id"</span>: <span class="s">"unit"</span>,      <span class="k">"kind"</span>: <span class="s">"regression"</span>, <span class="k">"required"</span>: <span class="k">true</span> }
+    ],
+    <span class="k">"acceptance"</span>: [
+      <span class="s">"取消请求在下一个步骤边界生效"</span>,
+      <span class="s">"没有新增失败用例"</span>
+    ]
+  }
+}</code></pre>
+
+      <h3>命令从哪里来</h3>
+      <ul>
+        <li><strong>项目级默认检查</strong>：项目设置里配置 <code>checks</code>（typecheck / lint / unit / build），是大多数任务的基线。</li>
+        <li><strong>Plan 引用或补充</strong>：Plan 可以引用已有检查 id，也可以给出针对性命令（例如只跑某个测试文件）与复现目标。</li>
+        <li><strong>人工审批覆盖</strong>：Plan 审批即命令审批。Agent 不能在执行中途自行新增任意命令；若需要，必须停下来重新请求批准。</li>
+      </ul>
+
+      <div class="callout warn">
+        <span class="title">安全前提</span>
+        <p>命令仍以 <code>execFile</code> 的 argv 形式执行（无 shell 展开），只能来自项目配置或已审批的 Plan。项目关闭联网时，验证命令同样不应获得网络；当前无 OS 沙箱，属于已知限制，列入后续阶段。</p>
+      </div>
+
+      <h3>没有可测试行为时</h3>
+      <p>文档、配置、纯文案类问题允许 Plan 声明 <code>strategy: "manual"</code> 或 <code>"none"</code>，并给出人工验收步骤。此类任务最高只能拿到 <span class="grade g-d">D</span>，完成前需要人工确认，而不是伪造一个测试来凑绿。</p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="layers" class="anchor">
+      <h2><span class="no">06</span>分层检查：按成本与证据强度排序</h2>
+
+      <p>每层都可配置 <code>required</code> 与超时。必需项失败即短路，但已跑出的结果全部保留，作为重试反馈。</p>
+
+      <div class="layers">
+        <div class="layer">
+          <div class="id">L0</div>
+          <div class="desc"><b>变更卫生</b><span>改动文件 vs Plan 声明；禁止路径、密钥、测试削弱模式；不跑命令</span></div>
+          <div class="cost">&lt; 1s</div>
+        </div>
+        <div class="layer">
+          <div class="id">L1</div>
+          <div class="desc"><b>静态检查</b><span>typecheck、lint（优先只查改动文件）、格式化校验</span></div>
+          <div class="cost">秒级</div>
+        </div>
+        <div class="layer core">
+          <div class="id">L2</div>
+          <div class="desc"><b>目标复现</b><span>Plan 指定的复现用例；支持在基线树上回放，证明 fail → pass</span></div>
+          <div class="cost">秒级</div>
+        </div>
+        <div class="layer">
+          <div class="id">L3</div>
+          <div class="desc"><b>回归测试</b><span>全量或按改动文件映射的测试集合；做用例集合比对</span></div>
+          <div class="cost">分钟级</div>
+        </div>
+        <div class="layer">
+          <div class="id">L4</div>
+          <div class="desc"><b>构建 / 打包</b><span>build、bundle、electron-builder 自检等；防止运行期才暴露的问题</span></div>
+          <div class="cost">分钟级</div>
+        </div>
+        <div class="layer">
+          <div class="id">L5</div>
+          <div class="desc"><b>运行态冒烟</b><span>启动服务 + health check、Playwright 关键路径、截图 / trace（后续阶段）</span></div>
+          <div class="cost">分钟级</div>
+        </div>
+      </div>
+
+      <h3>项目配置的演进</h3>
+      <p>把现有 <code>commands: { test, baseline }</code> 扩展为 <code>checks[]</code>，同时保留旧字段兼容：</p>
+
+      <pre><code>{
+  <span class="k">"checks"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"typecheck"</span>, <span class="k">"kind"</span>: <span class="s">"static"</span>,
+      <span class="k">"command"</span>: [<span class="s">"npm"</span>, <span class="s">"run"</span>, <span class="s">"typecheck"</span>],
+      <span class="k">"required"</span>: <span class="k">true</span>, <span class="k">"timeoutMs"</span>: 120000 },
+
+    { <span class="k">"id"</span>: <span class="s">"unit"</span>, <span class="k">"kind"</span>: <span class="s">"regression"</span>,
+      <span class="k">"command"</span>: [<span class="s">"npm"</span>, <span class="s">"test"</span>, <span class="s">"--"</span>, <span class="s">"--reporter=junit"</span>,
+                  <span class="s">"--outputFile=.devpilot/junit.xml"</span>],
+      <span class="k">"parser"</span>: <span class="s">"junit"</span>,
+      <span class="k">"required"</span>: <span class="k">true</span>, <span class="k">"timeoutMs"</span>: 600000 },
+
+    { <span class="k">"id"</span>: <span class="s">"build"</span>, <span class="k">"kind"</span>: <span class="s">"build"</span>,
+      <span class="k">"command"</span>: [<span class="s">"npm"</span>, <span class="s">"run"</span>, <span class="s">"build"</span>],
+      <span class="k">"required"</span>: <span class="k">false</span>, <span class="k">"timeoutMs"</span>: 600000 }
+  ],
+  <span class="c">// 旧配置存在时自动合成一个 regression 检查，不要求用户立刻迁移</span>
+  <span class="k">"test"</span>: [<span class="s">"npm"</span>, <span class="s">"test"</span>]
+}</code></pre>
+
+      <p class="small muted">超时从硬编码 120s 改为按检查配置；默认给静态 2 分钟、测试与构建 10 分钟，并区分「命令失败」与「超时 / 被杀」两类结果。</p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="replay" class="anchor">
+      <h2><span class="no">07</span>基线回放：让新测试也能自证</h2>
+
+      <p>一个刚写出来的测试天然只能在修改后的代码上跑。如果不额外处理，它通过的唯一意义是“现在绿了”，无法证明它真的能抓住原来的 bug，也无法排除它是个永远通过的空测试。</p>
+
+      <p><strong>基线回放</strong>解决这个问题：把本次改动中的测试部分单独摘出来，应用到修改前的基线上运行，预期失败。</p>
+
+      <div class="cards">
+        <div class="card"><div class="k">① 切出测试补丁</div><p>从完整 diff 中取出测试文件改动（按测试路径规则或 Plan 指定的 <code>repro.target.file</code>），生产代码改动不进入。</p></div>
+        <div class="card"><div class="k">② 建临时基线树</div><p>在 <code>&lt;userData&gt;/worktrees/&lt;taskId&gt;-baseline</code> 以基线 commit detached 切出，应用测试补丁。不碰用户分支。</p></div>
+        <div class="card"><div class="k">③ 回放目标用例</div><p>只跑复现命令，期望失败。再把同一用例跑在修改后的树上，期望通过。两次结果共同构成 fail-to-pass 证据。</p></div>
+      </div>
+
+      <pre><code><span class="c">// 判定输入（简化）</span>
+baselineReplay = {
+  applied: <span class="k">true</span>,
+  checkId: <span class="s">"repro"</span>,
+  target: <span class="s">"packages/core/test/transition.test.ts::rejects invalid transition"</span>,
+  result: <span class="s">"failed"</span>          <span class="c">// 期望失败：证明测试能抓住 bug</span>
+}
+
+after = {
+  target: <span class="s">"packages/core/test/transition.test.ts::rejects invalid transition"</span>,
+  result: <span class="s">"passed"</span>          <span class="c">// 修改后通过：证明修复有效</span>
+}
+
+→ 证据等级 <span class="s">A</span>：根因闭环</code></pre>
+
+      <div class="callout">
+        <span class="title">回放失败怎么办</span>
+        <p>补丁无法应用（基线文件不一致、测试依赖新代码）时，不伪造结论：降级为「新增测试，未能在基线回放」，等级最多 <span class="grade g-c">C</span>。如果测试在基线上意外通过，说明它没有覆盖该 bug，标记 <code>REPRO_NOT_FAILING</code>，要求重写测试或人工确认。</p>
+      </div>
+
+      <p class="small muted">成本：一次额外 worktree + 一次目标用例运行，通常秒级到分钟级。结果按补丁哈希缓存，重试时复用。</p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="judge" class="anchor">
+      <h2><span class="no">08</span>判定与证据分级</h2>
+
+      <h3>先解析，再比较</h3>
+      <p>把测试输出归一化为用例集合，而不是只看退出码。支持 JUnit XML、Vitest / Jest JSON、pytest JSON、Go <code>-json</code>、TAP；解析失败时回退到退出码，并标记 <code>UNPARSED</code>。</p>
+
+      <pre><code>TestResult = {
+  id:       <span class="s">"file::suite::name"</span>,
+  status:   <span class="s">"passed"</span> | <span class="s">"failed"</span> | <span class="s">"skipped"</span> | <span class="s">"todo"</span>,
+  duration: 12,
+  message?: <span class="s">"Expected 200, received 500"</span>,
+  file?:    <span class="s">"src/cancel.ts"</span>,
+  line?:    42
+}
+
+Diff = {
+  failToPass:  [...],   <span class="c">// 最强信号：本次修复直接生效</span>
+  passToPass:  [...],   <span class="c">// 无回归</span>
+  passToFail:  [...],   <span class="c">// 新失败，必须阻断</span>
+  failToFail:  [...],   <span class="c">// 仍未修复</span>
+  added / removed / newlySkipped: [...]
+}</code></pre>
+
+      <h3>判定伪代码</h3>
+      <pre><code><span class="k">function</span> judge(plan, baseline, replay, after, diff) {
+  <span class="c">// 1. 硬性阻断</span>
+  <span class="k">if</span> (after.requiredFailed.length)        <span class="k">return</span> fail(<span class="s">"CHECK_FAILED"</span>, after.requiredFailed)
+  <span class="k">if</span> (diff.passToFail.length)             <span class="k">return</span> fail(<span class="s">"NEW_REGRESSION"</span>, diff.passToFail)
+  <span class="k">if</span> (diff.forbidden.length)              <span class="k">return</span> fail(<span class="s">"FORBIDDEN_CHANGE"</span>, diff.forbidden)
+
+  <span class="c">// 2. 风险项（不直接失败，但阻止最高等级）</span>
+  <span class="k">if</span> (diff.removedTests.length ||
+      diff.newlySkipped.length ||
+      diff.testFilesChanged &amp;&amp; !plan.allowsTestChange)
+      risk.push(<span class="s">"TEST_WEAKENED"</span>)
+
+  <span class="c">// 3. 根因闭环：修改前失败，修改后通过</span>
+  <span class="k">const</span> reproProven =
+    (baseline.failed.includes(plan.repro.target) &amp;&amp;
+     after.passed.includes(plan.repro.target)) ||
+    (replay.applied &amp;&amp; replay.failed.includes(plan.repro.target))
+
+  <span class="k">if</span> (reproProven &amp;&amp; !risk.length)         <span class="k">return</span> pass(<span class="s">"A"</span>, <span class="s">"VERIFIED_ROOT_CAUSE"</span>)
+  <span class="k">if</span> (baseline.relevantFailed &amp;&amp; nowPass)  <span class="k">return</span> pass(<span class="s">"B"</span>, <span class="s">"FAIL_TO_PASS"</span>)
+  <span class="k">if</span> (baseline.allGreen &amp;&amp; after.allGreen) <span class="k">return</span> pass(<span class="s">"C"</span>, <span class="s">"NO_REGRESSION_ONLY"</span>)
+  <span class="k">if</span> (plan.repro.strategy === <span class="s">"none"</span>)     <span class="k">return</span> review(<span class="s">"D"</span>, <span class="s">"MANUAL_ACCEPTANCE"</span>)
+
+  <span class="k">return</span> review(<span class="s">"WEAK_EVIDENCE"</span>)
+}</code></pre>
+
+      <h3>证据等级</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th class="center" style="width:56px">等级</th><th style="width:22%">含义</th><th>成立条件</th><th style="width:26%">产品行为</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="center"><span class="grade g-a">A</span></td>
+              <td><b>根因闭环</b></td>
+              <td>目标复现用例修改前失败、修改后通过（含基线回放）；必需检查通过；无新增失败；无测试削弱</td>
+              <td>自动完成，绿色「已证明根因」</td>
+            </tr>
+            <tr>
+              <td class="center"><span class="grade g-b">B</span></td>
+              <td><b>失败转通过</b></td>
+              <td>修改前存在与本问题相关的失败用例，修改后这些用例通过；无新增失败；但没有可单独指认的复现目标</td>
+              <td>自动完成，蓝色「相关失败已修复」</td>
+            </tr>
+            <tr>
+              <td class="center"><span class="grade g-c">C</span></td>
+              <td><b>仅无回归</b></td>
+              <td>修改前后全绿，或仅有与本次改动无关的既有失败；没有 fail→pass 证据</td>
+              <td>完成 + 黄色「未证明根因」，列表可见；可由策略要求人工确认</td>
+            </tr>
+            <tr>
+              <td class="center"><span class="grade g-d">D</span></td>
+              <td><b>证据不足</b></td>
+              <td>只跑了静态检查、没有测试、Plan 声明 manual / none，或解析失败</td>
+              <td>默认需要人工确认后才算完成</td>
+            </tr>
+            <tr>
+              <td class="center"><span class="grade g-f">F</span></td>
+              <td><b>失败</b></td>
+              <td>必需检查失败、新增失败、禁止改动、超时未恢复</td>
+              <td>按失败分类决定重试或终止</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>判定矩阵</h3>
+      <div class="table-wrap">
+        <table class="matrix">
+          <thead>
+            <tr><th style="width:24%">修改前</th><th style="width:24%">修改后</th><th style="width:18%">复现证明</th><th>结论</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>目标用例失败</td><td class="yes">目标用例通过</td><td class="yes">天然成立</td><td><span class="grade g-a">A</span> 根因闭环</td></tr>
+            <tr><td>全绿（无复现）</td><td class="yes">全绿</td><td class="yes">基线回放失败</td><td><span class="grade g-a">A</span> 根因闭环（新测试）</td></tr>
+            <tr><td>相关用例失败</td><td class="yes">相关用例通过</td><td class="dim">无</td><td><span class="grade g-b">B</span> 失败转通过</td></tr>
+            <tr><td>全绿</td><td class="yes">全绿</td><td class="dim">无</td><td><span class="grade g-c">C</span> 仅无回归</td></tr>
+            <tr><td>无关用例失败</td><td class="yes">同样失败</td><td class="dim">无</td><td><span class="grade g-c">C</span> 既有失败不计入，报告标注</td></tr>
+            <tr><td>任意</td><td class="no">出现新增失败</td><td class="dim">—</td><td><span class="grade g-f">F</span> 回归，重试</td></tr>
+            <tr><td>任意</td><td class="dim">没有测试被执行</td><td class="dim">—</td><td><span class="grade g-d">D</span> 证据不足</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout good">
+        <span class="title">关键变化</span>
+        <p>既有失败不再一票否决。判定从「命令退出码必须为 0」改为「不得出现新增失败 + 必需检查通过 + 证据等级达标」。这让真实仓库（本来就有红测试）也能正常完成任务。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="retry" class="anchor">
+      <h2><span class="no">09</span>失败分类与有信息量的重试</h2>
+
+      <p>失败不等于都值得重试。先分类，再决定是喂回 Agent、重跑，还是直接终止。</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th style="width:20%">分类</th><th style="width:40%">典型来源</th><th>动作</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><code>ASSERTION</code></td><td>目标用例仍失败、断言不匹配</td><td>把用例名、断言差异、堆栈首行喂给下一次 execute；消耗 attempt</td></tr>
+            <tr><td><code>TYPECHECK</code> / <code>LINT</code></td><td>静态检查报错</td><td>提取 <code>file:line: rule</code> 摘要，喂回 Agent；不重跑全量测试</td></tr>
+            <tr><td><code>BUILD</code></td><td>构建失败、打包失败</td><td>喂回编译错误；若同一错误重复出现则终止</td></tr>
+            <tr><td><code>NEW_REGRESSION</code></td><td>原本通过的用例变红</td><td>列出新增失败用例与改动文件映射；优先让 Agent 回退相关 hunk</td></tr>
+            <tr><td><code>FLAKY</code></td><td>同一用例在隔离重跑时通过</td><td>不计入失败，标记 flaky；连续出现则隔离并提示人工</td></tr>
+            <tr><td><code>ENV</code> / <code>TIMEOUT</code></td><td>命令缺失、依赖未装、超时、OOM</td><td>不消耗代码修复 attempt；明确报错或重试一次环境准备</td></tr>
+            <tr><td><code>TEST_WEAKENED</code></td><td>删除测试、加 skip、改断言、批量快照</td><td>不自动完成；要求 Agent 恢复测试，或转人工批准</td></tr>
+            <tr><td><code>FORBIDDEN_CHANGE</code></td><td>改 <code>.gitignore</code>、CI、测试配置、密钥</td><td>直接失败 / 人工复核，不自动重试</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>喂回内容长什么样</h3>
+      <pre><code>上一次执行未通过自测。请只针对以下证据修复，不要削弱测试。
+
+失败用例（2）
+1. transition.test.ts &gt; rejects invalid transition
+   Expected: throws TRANSITION_INVALID
+   Received: undefined
+   at packages/core/test/transition.test.ts:31
+2. cancel.test.ts &gt; applies at step boundary
+   已从通过变为失败（新增回归）
+
+静态检查（1）
+src/cancel.ts:88  TS2345: Argument of type 'string' is not assignable to 'Step'
+
+约束
+- 目标复现用例：transition.test.ts::rejects invalid transition
+- 不要修改测试期望来让它变绿
+- 改动应落在 Plan 声明的文件内</code></pre>
+
+      <p class="small muted">重试仍然受 <code>maxAttempts</code>（默认 2）约束；若两次失败的原因完全相同，直接终止，不做第三次无效循环。</p>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="trust" class="anchor">
+      <h2><span class="no">10</span>信任边界：防止“改测试变绿”</h2>
+
+      <p>验证阶段最大的作弊面不是生产代码，而是测试本身。以下信号必须在判定时检查，并在 UI 中显式展示。</p>
+
+      <div class="cards two">
+        <div class="card"><div class="k">测试文件改动</div><p>新增 / 修改测试文件本身不是错，但必须要么在 Plan 中声明，要么通过基线回放证明它确实覆盖该 bug。</p></div>
+        <div class="card"><div class="k">削弱模式</div><p>删除用例、<code>.skip</code> / <code>.only</code>、<code>--passWithNoTests</code>、<code>|| true</code>、快照批量更新、在被改行加 <code>eslint-disable</code> / <code>@ts-ignore</code>。</p></div>
+        <div class="card"><div class="k">禁止路径</div><p><code>.gitignore</code>（现有硬拦）、CI 配置、测试 runner 配置、<code>package.json</code> scripts；变更需人工批准。</p></div>
+        <div class="card"><div class="k">改动漂移</div><p>实际改动文件与 Plan <code>files</code> 的差集；超过阈值或触碰关键路径时标记风险。</p></div>
+        <div class="card"><div class="k">密钥与凭据</div><p>diff 中扫描 token / private key 模式；验证命令的环境变量做白名单清理。</p></div>
+        <div class="card"><div class="k">命令可信</div><p>只来自项目配置或已审批 Plan；<code>execFile</code> argv 执行，不经过 shell 拼接。</p></div>
+      </div>
+
+      <div class="callout bad">
+        <span class="title">红线</span>
+        <p>任何「删除测试 / 跳过大面积用例 / 改测试配置」的改动，不得拿到 A 或 B 等级，也不得自动完成。宁可让人多看一眼，也不要把削弱测试当成修复成功。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="data" class="anchor">
+      <h2><span class="no">11</span>数据、事件与接口</h2>
+
+      <h3>新增表：verification_runs</h3>
+      <p>每个检查、每个阶段一行；报告是这些行的聚合，不把长输出塞进任务行。</p>
+
+      <pre><code><span class="k">CREATE TABLE</span> verification_runs (
+  id            TEXT PRIMARY KEY,
+  task_id       TEXT NOT NULL,
+  attempt       INTEGER NOT NULL,
+  phase         TEXT NOT NULL,          <span class="c">-- baseline | replay | after</span>
+  check_id      TEXT NOT NULL,          <span class="c">-- typecheck | repro | unit | build</span>
+  kind          TEXT NOT NULL,
+  argv_json     TEXT NOT NULL,
+  status        TEXT NOT NULL,          <span class="c">-- passed | failed | timeout | skipped | error</span>
+  exit_code     INTEGER,
+  summary_json  TEXT,                   <span class="c">-- 用例集合 / 解析结果摘要</span>
+  output        TEXT,
+  duration_ms   INTEGER,
+  created_at    INTEGER NOT NULL
+);
+
+<span class="k">CREATE INDEX</span> idx_verification_task
+  <span class="k">ON</span> verification_runs (task_id, attempt, phase);</code></pre>
+
+      <p>任务表增加派生字段 <code>verdict</code>（VERIFIED / UNVERIFIED / FAILED）、<code>evidence_grade</code>（A–D / F）与 <code>report_json</code>（聚合摘要）。也可以只存聚合，报告在读取时由 runs 拼装；建议落一份摘要，列表查询更便宜。</p>
+
+      <h3>IPC 与事件</h3>
+      <ul>
+        <li><code>tasks.get</code> 返回值新增 <code>verification: VerificationReport | null</code>。</li>
+        <li>新增事件 <code>verification.check</code>：<code>{ taskId, phase, checkId, status, durationMs }</code>，驱动 UI 实时显示 “正在跑 typecheck”。</li>
+        <li><code>issues.list</code> 的摘要可带 <code>evidenceGrade</code>，列表直接显示等级点。</li>
+        <li>未知通道仍由 <code>INVALID_REQUEST</code> 拒绝；新增通道按现有三处同步规则落地。</li>
+      </ul>
+
+      <h3>报告形状</h3>
+      <pre><code>{
+  <span class="k">"verdict"</span>: <span class="s">"VERIFIED"</span>,
+  <span class="k">"grade"</span>: <span class="s">"A"</span>,
+  <span class="k">"reason"</span>: <span class="s">"fail_to_pass"</span>,
+  <span class="k">"checks"</span>: [
+    { <span class="k">"id"</span>: <span class="s">"typecheck"</span>, <span class="k">"baseline"</span>: <span class="s">"passed"</span>, <span class="k">"after"</span>: <span class="s">"passed"</span> },
+    { <span class="k">"id"</span>: <span class="s">"repro"</span>, <span class="k">"baseline"</span>: <span class="s">"failed"</span>, <span class="k">"after"</span>: <span class="s">"passed"</span>, <span class="k">"replayed"</span>: <span class="k">true</span> },
+    { <span class="k">"id"</span>: <span class="s">"unit"</span>, <span class="k">"baseline"</span>: <span class="s">"passed"</span>, <span class="k">"after"</span>: <span class="s">"passed"</span> }
+  ],
+  <span class="k">"testDiff"</span>: {
+    <span class="k">"failToPass"</span>: 1, <span class="k">"passToFail"</span>: 0,
+    <span class="k">"added"</span>: 1, <span class="k">"removed"</span>: 0, <span class="k">"newlySkipped"</span>: 0
+  },
+  <span class="k">"risks"</span>: []
+}</code></pre>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="ui" class="anchor">
+      <h2><span class="no">12</span>界面呈现：一眼看到证据</h2>
+
+      <p>替换现在的双栏 exit code 对比。默认展示结论、逐项检查与集合变化；原始输出折叠。</p>
+
+      <div class="mock">
+        <div class="mock-head">
+          <span class="t">自测结果</span>
+          <span class="pill a">A · 根因闭环</span>
+          <span class="spacer"></span>
+          <span class="small muted">3 项检查通过 · 用时 42s</span>
+        </div>
+        <div class="mock-row head">
+          <span>检查项</span><span>修改前</span><span>修改后</span><span>结论</span>
+        </div>
+        <div class="mock-row">
+          <span>类型检查</span><span class="ok">通过</span><span class="ok">通过</span><span class="muted">无回归</span>
+        </div>
+        <div class="mock-row">
+          <span>复现用例 <span class="muted">（新增）</span></span><span class="bad">失败 *</span><span class="ok">通过</span><span class="ok">根因已验证</span>
+        </div>
+        <div class="mock-row">
+          <span>单元测试 <span class="muted">184 个</span></span><span class="ok">通过</span><span class="ok">通过</span><span class="muted">无新增失败</span>
+        </div>
+        <div class="mock-row">
+          <span>构建</span><span class="muted">—</span><span class="ok">通过</span><span class="muted">通过</span>
+        </div>
+        <div class="mock-foot">
+          <span>* 在基线树上回放失败，证明测试能抓住该 bug</span>
+          <span>用例变化：+1 通过 · 0 新增失败 · 0 删除 · 0 跳过</span>
+          <span>风险：无</span>
+        </div>
+      </div>
+
+      <ul>
+        <li><strong>列表页</strong>：在状态旁显示等级点（A 绿 / B 蓝 / C 黄 / D 灰），不展开细节。</li>
+        <li><strong>详情页</strong>：检查表 + 证据说明 + 用例集合变化；每个检查可展开原始输出。</li>
+        <li><strong>C / D 等级</strong>：显示黄色说明与「确认已完成」按钮，点击后记录确认人（本地用户）与时间。</li>
+        <li><strong>失败态</strong>：展示分类标签与喂回摘要，避免只给一坨日志。</li>
+      </ul>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="phases" class="anchor">
+      <h2><span class="no">13</span>分阶段落地</h2>
+
+      <div class="phase">
+        <div class="phase-head">
+          <span class="tag">P0</span>
+          <h3>结构化验证：把一次命令变成一组可比较的证据</h3>
+          <span class="eff">约 2–3 天</span>
+        </div>
+        <ul>
+          <li>项目配置新增 <code>checks[]</code>，旧 <code>test</code> 自动迁移为一个 regression 检查。</li>
+          <li>VERIFYING 按 S 层顺序执行，逐检查落 <code>verification_runs</code>；超时可配置，区分失败 / 超时。</li>
+          <li>接入 JUnit XML / Vitest JSON 解析；做用例集合差异（failToPass / passToFail / 新增 / 删除 / 跳过）。</li>
+          <li>判定改为「必需检查通过 + 无新增失败」，容忍无关的既有失败。</li>
+          <li>UI 从双栏 exit code 改为检查清单 + 集合变化。</li>
+        </ul>
+        <p class="done"><b>完成标准：</b>一个有 2 个既有失败用例的仓库，能在不引入新失败时正常完成任务并标注既有失败；新增一个失败用例会阻断完成。</p>
+      </div>
+
+      <div class="phase">
+        <div class="phase-head">
+          <span class="tag">P1</span>
+          <h3>证据强度：契约、基线回放、防削弱、反馈式重试</h3>
+          <span class="eff">约 3–4 天</span>
+        </div>
+        <ul>
+          <li>FixPlanSchema 增加 <code>verification</code>；Plan 审批界面展示复现目标与检查清单。</li>
+          <li>实现基线回放：测试补丁提取、临时基线 worktree、目标用例回放。</li>
+          <li>测试削弱检测（删除 / skip / 配置改动 / 批量快照）与禁止路径扩展。</li>
+          <li>重试 prompt 注入结构化失败摘要；同一原因重复失败则提前终止。</li>
+          <li>证据等级 A–D 与列表等级点。</li>
+        </ul>
+        <p class="done"><b>完成标准：</b>新增复现测试可通过回放拿到 A；删除或跳过测试会触发风险并不再自动完成；typecheck 失败会把 file:line 喂回下一次执行。</p>
+      </div>
+
+      <div class="phase">
+        <div class="phase-head">
+          <span class="tag">P2</span>
+          <h3>真实运行态与确定性</h3>
+          <span class="eff">按需</span>
+        </div>
+        <ul>
+          <li>冒烟检查：启动服务 + health check；桌面端 Playwright 关键路径与截图 / trace。</li>
+          <li>环境指纹：commit、lockfile、Node / OS / arch、命令 argv；基线前后不一致时自动重跑基线。</li>
+          <li>Flaky 隔离：失败用例独立重跑、记录波动历史、在报告中单独分组。</li>
+          <li>可选：对改动行做变异测试，衡量测试是否真的能抓住问题（成本高，默认关闭）。</li>
+          <li>沙箱化执行验证命令，落实断网与资源限制。</li>
+        </ul>
+        <p class="done"><b>完成标准：</b>UI 类问题可附运行截图与 trace；flaky 不会误杀正确修复；验证命令无法访问未授权网络。</p>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="alternatives" class="anchor">
+      <h2><span class="no">14</span>备选方案与取舍</h2>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th style="width:24%">方案</th><th>做法</th><th style="width:16%">成本</th><th style="width:22%">结论</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><b>只增强退出码比对</b></td>
+              <td>baseline 多存一份输出，仍只看 0 / 非 0</td>
+              <td>低</td>
+              <td>不解决问题集合、复现证明与测试削弱，价值有限。</td>
+            </tr>
+            <tr>
+              <td><b>让 Agent 自证</b></td>
+              <td>Agent 自己跑测试、写验证报告、宣布通过</td>
+              <td>低</td>
+              <td>不确定、不可审计，存在奖励欺骗风险。只能作为补充解释，不能作为判决。</td>
+            </tr>
+            <tr>
+              <td><b>分层检查 + 基线回放</b></td>
+              <td>本方案：契约、分层检查、集合比对、回放、分级</td>
+              <td>中</td>
+              <td><b>推荐。</b>在工作量与证据强度之间最平衡，且与现有状态机 / IPC 兼容。</td>
+            </tr>
+            <tr>
+              <td><b>远程 CI Runner</b></td>
+              <td>把验证丢给 GitHub Actions 等，回收结果</td>
+              <td>高</td>
+              <td>需要网络、凭据与更长的反馈环，不适合本地优先的 MVP；可在 P2 之后作为可选执行器。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="risks" class="anchor">
+      <h2><span class="no">15</span>风险与未决问题</h2>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th style="width:28%">风险</th><th>缓解</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><b>运行成本上升</b><br><span class="muted small">全量测试跑两遍，再加回放</span></td><td>基线结果按任务缓存；先跑静态与目标用例，失败即短路；回归检查支持「按改动文件映射测试」；P2 再考虑缓存与并行。</td></tr>
+            <tr><td><b>仓库 flaky 严重</b></td><td>失败用例隔离重跑 2 次；仍不稳定则标记 flaky、不判失败；在报告中单列，避免污染证据等级。</td></tr>
+            <tr><td><b>配置负担</b></td><td>提供 Node / Python / Go 的预设；从 <code>package.json</code> scripts、<code>pyproject.toml</code>、<code>Makefile</code> 自动探测；旧配置无需迁移。</td></tr>
+            <tr><td><b>解析器覆盖不全</b></td><td>解析失败降级为退出码 + <code>UNPARSED</code> 标记，并在 UI 说明「无法比较用例集合」，绝不假装有细粒度证据。</td></tr>
+            <tr><td><b>C 等级是否自动完成</b></td><td>产品策略可配置：默认完成并标记黄色；严格模式要求人工确认。建议先默认完成，避免把正常修复卡死。</td></tr>
+            <tr><td><b>无沙箱</b></td><td>验证命令仍是项目代码，当前只有 argv 白名单与项目级联网开关；P2 引入沙箱后再承诺 OS 级隔离。</td></tr>
+            <tr><td><b>基线回放冲突</b></td><td>补丁无法应用到基线时降级等级并说明原因，不阻塞完成；同时提示用户该测试未被回放证明。</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>需要产品决策的点</h3>
+      <ol>
+        <li>C 等级默认自动完成还是进入「待确认」？建议默认完成 + 黄色标记，严格模式可切换。</li>
+        <li>是否允许 Plan 自带新命令？建议允许，但随 Plan 审批，且只能引用项目配置的解析器与超时策略。</li>
+        <li>测试文件改动的默认策略：无 Plan 声明且无回放证明时，是否直接判失败？建议降级到 C 并标记风险，而不是直接失败。</li>
+      </ol>
+    </section>
+
+    <!-- ============================================================ -->
+    <section id="appendix" class="anchor">
+      <h2><span class="no">附录</span>完整报告示例</h2>
+
+      <pre><code>{
+  <span class="k">"taskId"</span>: <span class="s">"tsk_01J..."</span>,
+  <span class="k">"attempt"</span>: 1,
+  <span class="k">"verdict"</span>: <span class="s">"VERIFIED"</span>,
+  <span class="k">"grade"</span>: <span class="s">"A"</span>,
+  <span class="k">"reason"</span>: <span class="s">"fail_to_pass"</span>,
+  <span class="k">"checks"</span>: [
+    {
+      <span class="k">"id"</span>: <span class="s">"typecheck"</span>, <span class="k">"kind"</span>: <span class="s">"static"</span>, <span class="k">"required"</span>: <span class="k">true</span>,
+      <span class="k">"baseline"</span>: { <span class="k">"status"</span>: <span class="s">"passed"</span>, <span class="k">"exitCode"</span>: 0 },
+      <span class="k">"after"</span>:    { <span class="k">"status"</span>: <span class="s">"passed"</span>, <span class="k">"exitCode"</span>: 0 }
+    },
+    {
+      <span class="k">"id"</span>: <span class="s">"repro"</span>, <span class="k">"kind"</span>: <span class="s">"targeted"</span>, <span class="k">"required"</span>: <span class="k">true</span>,
+      <span class="k">"target"</span>: <span class="s">"packages/core/test/transition.test.ts::rejects invalid transition"</span>,
+      <span class="k">"baseline"</span>: { <span class="k">"status"</span>: <span class="s">"failed"</span>, <span class="k">"exitCode"</span>: 1 },
+      <span class="k">"replay"</span>:   { <span class="k">"status"</span>: <span class="s">"failed"</span>, <span class="k">"applied"</span>: <span class="k">true</span> },
+      <span class="k">"after"</span>:    { <span class="k">"status"</span>: <span class="s">"passed"</span>, <span class="k">"exitCode"</span>: 0 }
+    },
+    {
+      <span class="k">"id"</span>: <span class="s">"unit"</span>, <span class="k">"kind"</span>: <span class="s">"regression"</span>, <span class="k">"required"</span>: <span class="k">true</span>,
+      <span class="k">"baseline"</span>: { <span class="k">"status"</span>: <span class="s">"passed"</span>, <span class="k">"exitCode"</span>: 0, <span class="k">"total"</span>: 184 },
+      <span class="k">"after"</span>:    { <span class="k">"status"</span>: <span class="s">"passed"</span>, <span class="k">"exitCode"</span>: 0, <span class="k">"total"</span>: 184 }
+    }
+  ],
+  <span class="k">"testDiff"</span>: {
+    <span class="k">"failToPass"</span>: [<span class="s">"transition.test.ts::rejects invalid transition"</span>],
+    <span class="k">"passToPass"</span>: 184,
+    <span class="k">"passToFail"</span>: [],
+    <span class="k">"failToFail"</span>: [],
+    <span class="k">"added"</span>: 1,
+    <span class="k">"removed"</span>: [],
+    <span class="k">"newlySkipped"</span>: []
+  },
+  <span class="k">"risks"</span>: [],
+  <span class="k">"environment"</span>: {
+    <span class="k">"node"</span>: <span class="s">"v22.9.0"</span>,
+    <span class="k">"platform"</span>: <span class="s">"darwin-arm64"</span>,
+    <span class="k">"lockfileHash"</span>: <span class="s">"9f2c..."</span>
+  }
+}</code></pre>
+
+      <div class="callout accent">
+        <span class="title">最小可行切片</span>
+        <p>如果只做一件事：先做 <b>P0 的用例集合解析与比对</b>。它不需要改 Plan schema，就能立刻消除「退出码绿了但偷偷多了 3 个失败用例」和「仓库本来就有红测试所以永远无法完成」这两类最伤的问题。</p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>DevPilot · 验证阶段重构设计提案</span>
+      <span>2026-11-27 · v1</span>
+    </footer>
+
+  </main>
+</div>
+</body>
+</html>

@@ -67,7 +67,7 @@ export function DiffView({ diff }: { diff: string | null }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-3 px-1 text-caption text-ink-3">
+      <div className="flex items-center gap-3 px-1 font-mono text-caption text-ink-3 tabular">
         <span>{files.length} 个文件</span>
         <span className="text-success">+{totalAdd}</span>
         <span className="text-danger">−{totalDel}</span>
@@ -81,15 +81,15 @@ export function DiffView({ diff }: { diff: string | null }) {
         <details
           key={file.path}
           open={file.lines.length < 700}
-          className="group overflow-hidden rounded-lg border border-line bg-surface"
+          className="group overflow-hidden rounded-control border border-line bg-surface"
         >
-          <summary className="flex cursor-pointer list-none items-center gap-2 border-b border-line-soft px-3 py-2">
+          <summary className="flex cursor-pointer list-none items-center gap-2 border-b border-line-soft px-3 py-2 hover:bg-surface-hover/50">
             <ChevronRight className="size-3.5 text-ink-faint transition-transform group-open:rotate-90" />
-            <span className="rounded border border-line px-1 text-[10px] font-medium text-ink-3">
+            <span className="rounded border border-line px-1 text-micro font-medium text-ink-3">
               {file.status}
             </span>
             <span className="truncate font-mono text-caption text-ink">{file.path}</span>
-            <span className="ml-auto shrink-0 text-micro tabular">
+            <span className="ml-auto shrink-0 font-mono text-micro tabular">
               <span className="text-success">+{file.additions}</span>{" "}
               <span className="text-danger">−{file.deletions}</span>
             </span>

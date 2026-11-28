@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { FolderKanban, Search } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { FolderKanban, RefreshCw, Search } from "lucide-react";
+import { toast } from "sonner";
 import type { IssueFilter } from "../../app/navigation.ts";
 import {
   ISSUE_TABS,
@@ -10,6 +12,7 @@ import {
 import { useIssues, useProjects, useStats } from "../../lib/queries.ts";
 import type { IssueStats } from "../../lib/types.ts";
 import { humanError } from "../../lib/errors.ts";
+import { call } from "../../lib/bridge.ts";
 import { cn } from "../../lib/utils.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { Dropdown } from "../../components/ui/dropdown.tsx";
@@ -52,6 +55,47 @@ export function IssuesView({
   const { data: projects } = useProjects();
   const { data: stats } = useStats();
   const [search, setSearch] = useState(filter.q ?? "");
+  const [syncing, setSyncing] = useState(false);
+  const queryClient = useQueryClient();
+
+  async function syncAll() {
+    if (syncing) return;
+    const targets = (projects ?? []).filter(
+      (project) => project.enabled && project.dataSource?.enabled,
+    );
+    if (targets.length === 0) {
+      toast.info("没有已启用的数据源，可在项目设置里配置。");
+      return;
+    }
+
+    setSyncing(true);
+    let inserted = 0;
+    let updated = 0;
+    const failed: string[] = [];
+    for (const project of targets) {
+      try {
+        const result = await call<{ inserted: number; updated: number }>(
+          "projects.dataSource.syncNow",
+          { projectId: project.id },
+        );
+        inserted += result.inserted;
+        updated += result.updated;
+      } catch {
+        failed.push(project.name);
+      }
+    }
+    setSyncing(false);
+
+    await queryClient.invalidateQueries({ queryKey: ["issues"] });
+    await queryClient.invalidateQueries({ queryKey: ["stats"] });
+    await queryClient.invalidateQueries({ queryKey: ["projects"] });
+    await queryClient.invalidateQueries({ queryKey: ["agent"] });
+    if (failed.length > 0) {
+      toast.error(`同步失败：${failed.join("、")}`);
+    } else {
+      toast.success(`同步完成：新增 ${inserted}，更新 ${updated}`);
+    }
+  }
 
   useEffect(() => {
     setSearch(filter.q ?? "");
@@ -120,6 +164,18 @@ export function IssuesView({
             options={SEVERITY_FILTER_OPTIONS}
             className="w-32"
           />
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={syncing}
+            onClick={() => void syncAll()}
+            title="同步所有已启用项目的数据源"
+          >
+            <RefreshCw
+              className={cn("size-3.5", syncing && "animate-spin")}
+            />
+            同步
+          </Button>
         </div>
       </header>
 

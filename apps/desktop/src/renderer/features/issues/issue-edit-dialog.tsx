@@ -4,11 +4,10 @@ import { toast } from "sonner";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { useProjects } from "../../lib/queries.ts";
-import type { IssueDetail, Severity } from "../../lib/types.ts";
+import type { IssueSummary, Severity } from "../../lib/types.ts";
 import { Dialog } from "../../components/ui/dialog.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import { Dropdown } from "../../components/ui/dropdown.tsx";
-import type { DropdownOption } from "../../components/ui/dropdown.tsx";
 import { Field, Input, Textarea } from "../../components/ui/field.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
 import { SEVERITY_OPTIONS } from "./severity-options.tsx";
@@ -18,7 +17,7 @@ export function IssueEditDialog({
   open,
   onOpenChange,
 }: {
-  issue: IssueDetail;
+  issue: IssueSummary;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -27,24 +26,18 @@ export function IssueEditDialog({
   const [title, setTitle] = useState(issue.title);
   const [description, setDescription] = useState(issue.descriptionMd);
   const [severity, setSeverity] = useState<Severity>(issue.severity);
-  const [projectId, setProjectId] = useState(issue.projectId ?? "");
   const [sourceUrl, setSourceUrl] = useState(issue.sourceUrl ?? "");
   const [stackTrace, setStackTrace] = useState(issue.stackTrace ?? "");
   const [saving, setSaving] = useState(false);
-  const projectOptions: DropdownOption[] = [
-    { value: "", label: "未绑定" },
-    ...(projects ?? [])
-      .filter((project) => project.enabled || project.id === issue.projectId)
-      .map((project) => ({ value: project.id, label: project.name })),
-  ];
-  const selectedProject = projects?.find((project) => project.id === projectId);
+  const selectedProject = projects?.find(
+    (project) => project.id === issue.projectId,
+  );
 
   useEffect(() => {
     if (!open) return;
     setTitle(issue.title);
     setDescription(issue.descriptionMd);
     setSeverity(issue.severity);
-    setProjectId(issue.projectId ?? "");
     setSourceUrl(issue.sourceUrl ?? "");
     setStackTrace(issue.stackTrace ?? "");
   }, [open, issue]);
@@ -58,7 +51,6 @@ export function IssueEditDialog({
         title: title.trim(),
         descriptionMd: description,
         severity,
-        projectId: projectId || null,
         sourceUrl: sourceUrl.trim() || null,
         stackTrace: stackTrace.trim() || null,
       });
@@ -113,14 +105,12 @@ export function IssueEditDialog({
               options={SEVERITY_OPTIONS}
             />
           </Field>
-          <Field label="项目" hint="变更只影响后续运行；已有任务仍指向原项目。">
-            <Dropdown
-              ariaLabel="项目"
-              value={projectId}
-              onChange={setProjectId}
-              options={projectOptions}
-              placeholder="未绑定"
-            />
+          <Field label="项目" hint="由数据源绑定，不可修改。">
+            <div className="flex h-9 items-center rounded-md border border-line bg-app px-3 text-caption text-ink-2">
+              {issue.projectName ?? (
+                <span className="text-warning">未绑定</span>
+              )}
+            </div>
           </Field>
         </div>
         {selectedProject ? (

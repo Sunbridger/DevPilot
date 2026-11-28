@@ -57,7 +57,13 @@ function toolSummary(input: Record<string, unknown> | undefined): string {
   return truncate(JSON.stringify(input), 110);
 }
 
-export function LogStream({ events }: { events: TaskEvent[] }) {
+export function LogStream({
+  events,
+  framed = true,
+}: {
+  events: TaskEvent[];
+  framed?: boolean;
+}) {
   const [follow, setFollow] = useState(true);
   const ref = useRef<VirtuosoHandle>(null);
   const visible = useMemo(() => agentLogEvents(events), [events]);
@@ -98,7 +104,12 @@ export function LogStream({ events }: { events: TaskEvent[] }) {
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 rounded-md border border-line bg-app/60">
+      <div
+        className={cn(
+          "min-h-0 flex-1",
+          framed ? "rounded-md border border-line bg-app/60" : "bg-app/40",
+        )}
+      >
         <Virtuoso
           ref={ref}
           data={visible}
@@ -129,7 +140,9 @@ function EventRow({ event }: { event: TaskEvent }) {
           <p className="whitespace-pre-wrap text-caption leading-5 text-ink-2">
             {text}
           </p>
-          <span className="text-micro text-ink-faint tabular">{time}</span>
+          <span className="font-mono text-micro text-ink-faint tabular">
+            {time}
+          </span>
         </div>
       </div>
     );
@@ -142,7 +155,7 @@ function EventRow({ event }: { event: TaskEvent }) {
         ? (payload.input as Record<string, unknown>)
         : undefined;
     return (
-      <details className="group border-b border-line-soft/70 px-3 py-1.5">
+      <details className="group border-b border-line-soft/70 px-3 py-1.5 hover:bg-surface-hover/40">
         <summary className="flex cursor-pointer list-none items-center gap-2 text-caption text-ink-2">
           <ChevronRight className="size-3 text-ink-faint transition-transform group-open:rotate-90" />
           <Wrench className="size-3.5 text-ink-3" />
@@ -150,7 +163,9 @@ function EventRow({ event }: { event: TaskEvent }) {
           <span className="min-w-0 flex-1 truncate font-mono text-micro text-ink-3">
             {toolSummary(input)}
           </span>
-          <span className="text-micro text-ink-faint tabular">{time}</span>
+          <span className="font-mono text-micro text-ink-faint tabular">
+            {time}
+          </span>
         </summary>
         <pre className="mt-1.5 ml-5 max-h-60 overflow-auto rounded bg-surface p-2 font-mono text-micro leading-4 text-ink-3">
           {JSON.stringify(input ?? {}, null, 2)}
@@ -162,7 +177,7 @@ function EventRow({ event }: { event: TaskEvent }) {
   if (event.kind === "tool_result") {
     const text = typeof payload.text === "string" ? payload.text : "";
     return (
-      <details className="group border-b border-line-soft/70 px-3 py-1.5 pl-8">
+      <details className="group border-b border-line-soft/70 px-3 py-1.5 pl-8 hover:bg-surface-hover/40">
         <summary className="flex cursor-pointer list-none items-center gap-2 text-micro text-ink-3">
           <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
           工具结果（{text.length} 字符）

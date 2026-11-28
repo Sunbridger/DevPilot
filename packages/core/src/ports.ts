@@ -85,6 +85,8 @@ export interface ApprovalView {
   taskId: string;
   status: string;
   payload: string;
+  comment: string | null;
+  requestedAt: number;
 }
 
 export interface ApprovalStore {
@@ -100,6 +102,7 @@ export interface ApprovalStore {
   ): Promise<void>;
   getPending(taskId: string): Promise<ApprovalView | null>;
   get(id: string): Promise<ApprovalView | null>;
+  listForTask(taskId: string): Promise<ApprovalView[]>;
   decide(
     id: string,
     decision: "approved" | "rejected",
@@ -140,6 +143,8 @@ export interface IssueView {
   title: string;
   descriptionMd: string;
   identifier?: string;
+  /** 结构化堆栈 JSON（Sentry 等来源），由 planPrompt 压缩后交给 Agent */
+  stackTrace?: string | null;
 }
 
 export type Inspection =
@@ -224,6 +229,7 @@ export interface TaskManager {
     taskId: string,
     approvalId: string,
     patch?: Record<string, unknown>,
+    comment?: string | null,
   ): Promise<Result>;
   rejectPlan(taskId: string, approvalId: string, reason: string): Promise<Result>;
   cancel(taskId: string): Promise<Result>;

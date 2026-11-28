@@ -1,14 +1,13 @@
-import { ArrowLeft, ArrowRight, Plus, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search } from "lucide-react";
 import { navActions, routeTitle, useNav } from "../../app/navigation.ts";
 import { useShellActions } from "../../app/shell-context.tsx";
-import { Button } from "../ui/button.tsx";
 import { IconButton } from "../ui/icon-button.tsx";
 import { Tooltip } from "../ui/tooltip.tsx";
 import { Kbd } from "../ui/kbd.tsx";
 
 export function TitleBar() {
   const nav = useNav();
-  const { openCommand, openCreateIssue } = useShellActions();
+  const { openCommand } = useShellActions();
   const canBack = nav.index > 0;
   const canForward = nav.index < nav.history.length - 1;
 
@@ -51,15 +50,6 @@ export function TitleBar() {
           <span className="flex-1 truncate text-left">搜索问题、项目或执行动作…</span>
           <Kbd>⌘K</Kbd>
         </button>
-        <Button
-          variant="primary"
-          size="sm"
-          className="h-8"
-          onClick={() => openCreateIssue()}
-        >
-          <Plus className="size-3.5" />
-          新建问题
-        </Button>
       </div>
     </header>
   );

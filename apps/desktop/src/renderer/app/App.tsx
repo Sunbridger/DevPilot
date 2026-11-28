@@ -13,7 +13,6 @@ import { NavPanel } from "../components/shell/nav-panel.tsx";
 import { CommandPalette } from "../components/command/command-palette.tsx";
 import { IssuesView } from "../features/issues/issues-view.tsx";
 import { IssueDetailView } from "../features/issues/issue-detail-view.tsx";
-import { IssueCreateDialog } from "../features/issues/issue-create-dialog.tsx";
 import { ProjectsView } from "../features/projects/projects-view.tsx";
 import { SettingsView } from "../features/settings/settings-view.tsx";
 
@@ -39,8 +38,6 @@ function Shell() {
   const nav = useNav();
   const showNavPanel = nav.route.kind === "settings";
   const [commandOpen, setCommandOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [createProjectId, setCreateProjectId] = useState<string | undefined>();
   const [theme] = useTheme();
   const client = useQueryClient();
 
@@ -86,6 +83,13 @@ function Shell() {
             toast.error("修复失败", options);
           }
         }
+        return;
+      }
+      if (event.type === "issues_synced") {
+        void client.invalidateQueries({ queryKey: ["issues"] });
+        void client.invalidateQueries({ queryKey: ["stats"] });
+        void client.invalidateQueries({ queryKey: ["projects"] });
+        void client.invalidateQueries({ queryKey: ["data-source"] });
       }
     });
     return off;
@@ -128,10 +132,6 @@ function Shell() {
 
   const shellActions = useMemo(
     () => ({
-      openCreateIssue: (projectId?: string) => {
-        setCreateProjectId(projectId);
-        setCreateOpen(true);
-      },
       openCommand: () => setCommandOpen(true),
     }),
     [],
@@ -159,11 +159,6 @@ function Shell() {
       </div>
 
       <CommandPalette open={commandOpen} onOpenChange={setCommandOpen} />
-      <IssueCreateDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        defaultProjectId={createProjectId}
-      />
       <Toaster
         theme={theme === "system" ? "system" : theme}
         position="bottom-right"

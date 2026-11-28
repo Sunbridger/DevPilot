@@ -25,6 +25,7 @@ export interface IssueSummary {
   status: string;
   sourceUrl: string | null;
   stackTrace: string | null;
+  sourceProjectSlug: string | null;
   projectId: string | null;
   projectName: string | null;
   stage: IssueStage;
@@ -36,7 +37,6 @@ export interface IssueSummary {
   cancelRequested: boolean;
   latestTaskId: string | null;
   latestTaskStatus: TaskStatus | null;
-  occurrenceCount: number;
   firstSeenAt: number;
   lastSeenAt: number;
   createdAt: number;
@@ -90,9 +90,25 @@ export interface CommandResult {
   durationMs: number;
 }
 
+export interface PlanHistoryEntry {
+  id: string;
+  status: string;
+  comment: string | null;
+  requestedAt: number;
+  summary: string | null;
+}
+
+export interface StepTiming {
+  index: number;
+  elapsedMs: number;
+  startedAt: number | null;
+}
+
 export interface TaskDetail extends TaskSummary {
   plan: FixPlan | null;
   approvalId: string | null;
+  planHistory: PlanHistoryEntry[];
+  stepTimings: StepTiming[];
   diff: string | null;
   diffStat: string | null;
   baseline: CommandResult | null;
@@ -118,11 +134,11 @@ export interface Project {
   path: string;
   defaultBranch: string;
   enabled: boolean;
-  issueCount: number;
   commands: string;
   allowBash: boolean;
   allowNetwork: boolean;
   useWorktree: boolean;
+  dataSource: ProjectDataSource | null;
   demo: boolean;
 }
 
@@ -151,6 +167,14 @@ export interface AgentStatus {
     finished: number;
     avgMs: number | null;
     costUsd: number;
+    tokens: {
+      input: number;
+      output: number;
+      cacheRead: number;
+      cacheCreation: number;
+      total: number;
+    };
+    estimatedCny: number | null;
   };
 }
 
@@ -201,4 +225,39 @@ export interface TaskNotification {
 export type WorkerEvent =
   | { type: "task_event"; taskId: string; event: TaskEvent }
   | { type: "task_notification"; notification: TaskNotification }
-  | { type: "task_changed"; taskId: string; issueId: string; status: string };
+  | { type: "task_changed"; taskId: string; issueId: string; status: string }
+  | {
+      type: "issues_synced";
+      connectorId: string;
+      inserted: number;
+      updated: number;
+    };
+
+export interface SentryConfigView {
+  baseUrl: string;
+  orgSlug: string;
+  /** 接口只返回掩码；编辑时留空表示沿用已保存的 token */
+  token: string;
+  projectSlug: string;
+  query?: string;
+  statsPeriod?: string;
+  includeStacktrace: boolean;
+  maxPages: number;
+}
+
+export interface ProjectDataSource {
+  id: string;
+  enabled: boolean;
+  pollMs: number;
+  nextRunAt: number | null;
+  attempts: number;
+  lastError: string | null;
+  lastWarning: string | null;
+  lastSyncedAt: number | null;
+  config: SentryConfigView;
+}
+
+export interface DataSourceTestResult {
+  organization: { id: string; slug: string; name: string };
+  projects: Array<{ id: string; slug: string; name: string }>;
+}

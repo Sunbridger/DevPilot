@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Menu, shell } from "electron";
+import { app, BrowserWindow, Menu, dialog, shell } from "electron";
 import { join } from "node:path";
 import { existsSync } from "node:fs";
 import type { IpcRequest, TaskNotification, WorkerEvent } from "@devpilot/shared";
@@ -200,6 +200,27 @@ if (selfTest) {
       if (request.ch === "app.info") {
         const info = { version: app.getVersion(), electron: process.versions.electron };
         return host.call(request).then((value) => ({ ...(value as object), ...info }));
+      }
+      if (request.ch === "app.pickDirectory") {
+        const { defaultPath } = (request.args ?? {}) as {
+          defaultPath?: string;
+        };
+        const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+        const options = {
+          properties: ["openDirectory", "createDirectory"] as (
+            | "openDirectory"
+            | "createDirectory"
+          )[],
+          defaultPath,
+        };
+        return (owner
+          ? dialog.showOpenDialog(owner, options)
+          : dialog.showOpenDialog(options)
+        ).then((result) =>
+          result.canceled
+            ? null
+            : { path: result.filePaths[0] ?? null },
+        );
       }
       if (request.ch === "app.pendingIssue") {
         const value = pendingIssue;

@@ -11,7 +11,6 @@ const normalizer = (raw: unknown) => ({
   severity: "high" as const,
   sourceStatus: "open" as const,
   stackTrace: [],
-  occurrenceCount: 1,
   occurredAt: 0,
   raw,
 });

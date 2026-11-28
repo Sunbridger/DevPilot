@@ -1,125 +1,177 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, FileCode2, ShieldAlert, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  SendHorizontal,
+} from "lucide-react";
 import type { FixPlan, TaskDetail } from "../../lib/types.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
+import { timeAgo } from "../../lib/format.ts";
 import { Badge } from "../../components/ui/badge.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import { Textarea } from "../../components/ui/field.tsx";
+import { IconButton } from "../../components/ui/icon-button.tsx";
+import { Markdown } from "../../components/ui/markdown.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
 
-const CONFIDENCE: Record<string, { label: string; tone: "success" | "warning" | "neutral" }> = {
+const CONFIDENCE: Record<
+  string,
+  { label: string; tone: "success" | "warning" | "neutral" }
+> = {
   high: { label: "高置信度", tone: "success" },
   medium: { label: "中置信度", tone: "warning" },
   low: { label: "低置信度", tone: "neutral" },
 };
 
+function SectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <h4 className="mb-2 text-caption font-medium text-ink-3">{children}</h4>
+  );
+}
+
 export function PlanDetails({ plan }: { plan: FixPlan }) {
   const confidence = CONFIDENCE[plan.rootCause.confidence] ?? CONFIDENCE.low!;
+  const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <section className="rounded-lg border border-line bg-surface">
-      <header className="flex items-center gap-2 border-b border-line-soft px-4 py-2.5">
+    <section className="overflow-hidden rounded-card border border-line bg-surface">
+      <header className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-2.5">
         <span className="text-label font-semibold text-ink">修复方案</span>
         <Badge tone={confidence.tone}>{confidence.label}</Badge>
-        <span className="ml-auto text-micro text-ink-3">
+        <span className="ml-auto font-mono text-caption text-ink-3 tabular">
           {plan.files.length} 个拟改文件 · {plan.steps.length} 步
         </span>
+        <IconButton
+          aria-label={collapsed ? "展开修复方案" : "收起修复方案"}
+          title={collapsed ? "展开修复方案" : "收起修复方案"}
+          onClick={() => setCollapsed((value) => !value)}
+        >
+          {collapsed ? (
+            <ChevronDown className="size-3.5" />
+          ) : (
+            <ChevronUp className="size-3.5" />
+          )}
+        </IconButton>
       </header>
 
-      <div className="flex flex-col gap-4 px-4 py-4">
-        <p className="text-label leading-6 text-ink">{plan.summary}</p>
+      {collapsed ? null : (
+        <div className="flex max-w-[840px] flex-col gap-5 px-5 py-5">
+          <Markdown className="text-body leading-6 text-ink">
+            {plan.summary}
+          </Markdown>
 
-        <div>
-          <h4 className="mb-1.5 text-micro font-medium tracking-wide text-ink-3">根因</h4>
-          <p className="text-label leading-6 text-ink-2">{plan.rootCause.statement}</p>
-          {plan.rootCause.evidence.length > 0 ? (
-            <ul className="mt-2 space-y-1">
-              {plan.rootCause.evidence.map((item) => (
+          <section className="border-t border-line-soft pt-5">
+            <SectionLabel>根因</SectionLabel>
+            <Markdown>{plan.rootCause.statement}</Markdown>
+            {plan.rootCause.evidence.length > 0 ? (
+              <ul className="mt-3 flex flex-col gap-2 border-l-2 border-line pl-3">
+                {plan.rootCause.evidence.map((item, index) => (
+                  <li key={`${item.file}:${item.line}:${index}`}>
+                    <span className="font-mono text-caption text-accent">
+                      {item.file}:{item.line}
+                    </span>
+                    <Markdown className="mt-0.5 text-caption leading-5 text-ink-2">
+                      {item.why}
+                    </Markdown>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+
+          <section className="border-t border-line-soft pt-5">
+            <SectionLabel>拟改文件</SectionLabel>
+            <ul className="flex flex-col gap-2">
+              {plan.files.map((file) => (
                 <li
-                  key={`${item.file}:${item.line}`}
-                  className="flex gap-2 rounded-md bg-app px-2 py-1.5 font-mono text-micro text-ink-2"
+                  key={file.path}
+                  className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5"
                 >
-                  <span className="shrink-0 text-accent">
-                    {item.file}:{item.line}
+                  <span className="break-all font-mono text-caption text-ink">
+                    {file.path}
                   </span>
-                  <span className="min-w-0 flex-1 font-sans">{item.why}</span>
+                  <span className="min-w-0 text-caption leading-5 text-ink-3">
+                    — {file.reason}
+                  </span>
                 </li>
               ))}
             </ul>
-          ) : null}
-        </div>
+          </section>
 
-        <div>
-          <h4 className="mb-1.5 text-micro font-medium tracking-wide text-ink-3">拟改文件</h4>
-          <ul className="space-y-1">
-            {plan.files.map((file) => (
-              <li key={file.path} className="flex items-start gap-2 text-caption">
-                <FileCode2 className="mt-0.5 size-3.5 shrink-0 text-ink-3" />
-                <span className="font-mono text-ink">{file.path}</span>
-                <span className="text-ink-3">— {file.reason}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div>
-          <h4 className="mb-1.5 text-micro font-medium tracking-wide text-ink-3">步骤</h4>
-          <ol className="space-y-1.5">
-            {plan.steps.map((step) => (
-              <li key={step.order} className="flex gap-2 text-caption text-ink-2">
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-selected text-micro text-ink-3 tabular">
-                  {step.order}
-                </span>
-                {step.description}
-              </li>
-            ))}
-          </ol>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <h4 className="mb-1.5 text-micro font-medium tracking-wide text-ink-3">测试计划</h4>
-            <ul className="space-y-1 text-caption text-ink-2">
-              {plan.testPlan.map((item) => (
-                <li key={item}>· {item}</li>
+          <section className="border-t border-line-soft pt-5">
+            <SectionLabel>步骤</SectionLabel>
+            <ol className="flex flex-col gap-2">
+              {plan.steps.map((step) => (
+                <li key={step.order} className="flex gap-3">
+                  <span className="w-4 shrink-0 text-right font-mono text-caption text-ink-3 tabular">
+                    {step.order}
+                  </span>
+                  <span className="text-caption leading-5 text-ink-2">
+                    {step.description}
+                  </span>
+                </li>
               ))}
-            </ul>
-          </div>
-          <div>
-            <h4 className="mb-1.5 text-micro font-medium tracking-wide text-ink-3">风险</h4>
-            <ul className="space-y-1 text-caption text-ink-2">
-              {plan.risks.length === 0 ? (
+            </ol>
+          </section>
+
+          <section className="border-t border-line-soft pt-5">
+            <SectionLabel>测试计划</SectionLabel>
+            <ul className="flex flex-col gap-1.5 text-caption text-ink-2">
+              {plan.testPlan.length === 0 ? (
                 <li className="text-ink-3">未列出</li>
               ) : (
-                plan.risks.map((item) => (
-                  <li key={item} className="flex gap-1.5">
-                    <ShieldAlert className="mt-0.5 size-3 shrink-0 text-warning" />
+                plan.testPlan.map((item) => (
+                  <li key={item} className="flex gap-2 leading-5">
+                    <span className="text-ink-faint">·</span>
                     {item}
                   </li>
                 ))
               )}
             </ul>
-          </div>
+          </section>
+
+          <section className="border-t border-line-soft pt-5">
+            <SectionLabel>风险</SectionLabel>
+            <ul className="flex flex-col gap-1.5 text-caption text-ink-2">
+              {plan.risks.length === 0 ? (
+                <li className="text-ink-3">未列出</li>
+              ) : (
+                plan.risks.map((item) => (
+                  <li key={item} className="flex gap-2 leading-5">
+                    <span className="text-ink-faint">·</span>
+                    {item}
+                  </li>
+                ))
+              )}
+            </ul>
+          </section>
         </div>
-      </div>
+      )}
     </section>
   );
 }
 
-export function PlanDecision({
+/**
+ * 方案讨论区：展示历次审批评论，并允许在当前待审批轮次继续评论。
+ * 发送评论即驳回当前方案，Agent 会带着全部历史反馈重新规划。
+ */
+export function PlanDiscussion({
   task,
-  useWorktree = false,
+  draft,
+  onDraftChange,
 }: {
   task: TaskDetail;
-  useWorktree?: boolean;
+  draft: string;
+  onDraftChange: (value: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const pending = task.status === "PLAN_REVIEW";
+  const history = (task.planHistory ?? []).filter((entry) => entry.comment);
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: ["task", task.id] });
@@ -130,35 +182,17 @@ export function PlanDecision({
     void queryClient.invalidateQueries({ queryKey: ["agent"] });
   }
 
-  async function approve() {
-    if (!task.approvalId || busy) return;
-    setBusy(true);
-    try {
-      await call("tasks.approvePlan", {
-        taskId: task.id,
-        approvalId: task.approvalId,
-      });
-      toast.success("已批准，开始修复");
-      refresh();
-    } catch (error) {
-      toast.error(humanError(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function reject() {
-    if (!task.approvalId || !reason.trim() || busy) return;
+  async function sendComment() {
+    if (!task.approvalId || !draft.trim() || busy) return;
     setBusy(true);
     try {
       await call("tasks.rejectPlan", {
         taskId: task.id,
         approvalId: task.approvalId,
-        reason: reason.trim(),
+        reason: draft.trim(),
       });
-      toast.success("已驳回，Agent 会重新规划");
-      setRejecting(false);
-      setReason("");
+      toast.success("评论已发送，Agent 会据此重新规划");
+      onDraftChange("");
       refresh();
     } catch (error) {
       toast.error(humanError(error));
@@ -167,78 +201,91 @@ export function PlanDecision({
     }
   }
 
-  const pending = task.status === "PLAN_REVIEW";
-  const approved =
-    task.status === "EXECUTING" ||
-    task.status === "VERIFYING" ||
-    task.status === "COMPLETED";
-  const rejected = task.status === "PLANNING" && Boolean(task.plan);
-
   return (
-    <section className="rounded-lg border border-line bg-surface">
-      <div className="px-4 py-4 text-caption leading-5 text-ink-2">
-        {!task.plan
-          ? "方案尚未生成，生成后需要你批准才会开始修改代码。"
-          : pending
-            ? useWorktree
-              ? "方案已生成。批准后会在独立 worktree 中修改代码并运行测试；驳回需要说明原因。"
-              : "方案已生成。批准后会在项目工作区修改代码并运行测试；驳回需要说明原因。"
-            : approved
-              ? "方案已批准，修复已开始或已完成。"
-              : rejected
-                ? "方案被驳回，Agent 正在根据你的理由重新规划。"
-                : "任务已结束，审批未完成。"}
-        {task.plan && !pending ? (
-          <p className="mt-2 text-ink-3">{task.plan.summary}</p>
+    <section className="overflow-hidden rounded-card border border-line bg-surface">
+      <header className="flex items-center gap-2 border-b border-line-soft px-4 py-2.5">
+        <span className="text-label font-semibold text-ink">方案讨论</span>
+        {history.length > 0 ? (
+          <span className="font-mono text-caption text-ink-3 tabular">
+            {history.length} 条反馈
+          </span>
         ) : null}
+        <IconButton
+          className="ml-auto"
+          aria-label={collapsed ? "展开方案讨论" : "收起方案讨论"}
+          title={collapsed ? "展开方案讨论" : "收起方案讨论"}
+          onClick={() => setCollapsed((value) => !value)}
+        >
+          {collapsed ? (
+            <ChevronDown className="size-3.5" />
+          ) : (
+            <ChevronUp className="size-3.5" />
+          )}
+        </IconButton>
+      </header>
+
+      {collapsed ? null : (
+      <>
+      <div className="px-4 py-3">
+        {history.length === 0 ? (
+          <p className="text-caption leading-5 text-ink-3">
+            {pending
+              ? "还没有反馈。对方案有疑问或想调整时，直接评论，Agent 会据此重新规划。"
+              : "没有留下反馈。"}
+          </p>
+        ) : (
+          <ol className="flex flex-col gap-3">
+            {history.map((entry) => {
+              const version =
+                (task.planHistory ?? []).findIndex(
+                  (item) => item.id === entry.id,
+                ) + 1;
+              return (
+                <li key={entry.id} className="flex flex-col gap-1.5">
+                  <div className="flex items-center gap-2 text-caption text-ink-3">
+                    <span className="font-medium text-ink-2">
+                      第 {version} 版方案
+                    </span>
+                    {entry.status === "approved" ? (
+                      <span className="text-success">已批准</span>
+                    ) : null}
+                    <span className="font-mono tabular">
+                      {timeAgo(entry.requestedAt)}
+                    </span>
+                  </div>
+                  <p className="border-l-2 border-accent/40 pl-2.5 text-caption leading-5 whitespace-pre-wrap text-ink-2">
+                    {entry.comment}
+                  </p>
+                </li>
+              );
+            })}
+          </ol>
+        )}
       </div>
 
       {pending ? (
-        <footer className="border-t border-line-soft px-4 py-3">
-          {rejecting ? (
-            <div className="flex flex-col gap-2">
-              <Textarea
-                autoFocus
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="说明哪里不对，Agent 会据此重新规划…"
-                className="min-h-[72px]"
-              />
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setRejecting(false)}>
-                  返回
-                </Button>
-                <Button
-                  variant="danger"
-                  disabled={!reason.trim() || busy}
-                  onClick={() => void reject()}
-                >
-                  {busy ? <Spinner className="text-white" /> : <X className="size-3.5" />}
-                  确认驳回
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-end gap-2">
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setRejecting(true)}
-              >
-                驳回并重规划
-              </Button>
-              <Button
-                variant="primary"
-                disabled={!task.approvalId || busy}
-                onClick={() => void approve()}
-              >
-                {busy ? <Spinner className="text-primary-foreground" /> : <Check className="size-3.5" />}
-                批准并执行
-              </Button>
-            </div>
-          )}
-        </footer>
+        <div className="border-t border-line-soft px-4 py-3">
+          <Textarea
+            value={draft}
+            onChange={(event) => onDraftChange(event.target.value)}
+            placeholder="说明哪里需要调整，Agent 会带着这些反馈重新规划…"
+            className="min-h-16"
+          />
+          <div className="mt-2 flex items-center justify-end">
+            <Button
+              variant="ghost"
+              disabled={!draft.trim() || busy}
+              onClick={() => void sendComment()}
+            >
+              {busy ? <Spinner /> : <SendHorizontal className="size-3.5" />}
+              发送评论并重新规划
+            </Button>
+          </div>
+        </div>
       ) : null}
+      </>
+      )}
     </section>
   );
 }
+

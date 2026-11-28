@@ -27,3 +27,21 @@ export function issueStatusStage(issue: IssueStatusInput): IssueStage {
 export function isIssueCancelled(issue: IssueStatusInput): boolean {
   return issueStatus(issue) === "CANCELLED";
 }
+
+const ACTIVE_STATUSES = new Set<TaskStatus>([
+  "QUEUED",
+  "PREPARING",
+  "PLANNING",
+  "PLAN_REVIEW",
+  "EXECUTING",
+  "VERIFYING",
+]);
+
+export function isActiveTaskStatus(status: TaskStatus | null): boolean {
+  return status !== null && ACTIVE_STATUSES.has(status);
+}
+
+/** 是否还有未结束的修复任务；决定问题能否删除。 */
+export function hasActiveTask(issue: IssueStatusInput): boolean {
+  return isActiveTaskStatus(issueStatus(issue));
+}

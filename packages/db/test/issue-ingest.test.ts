@@ -10,7 +10,6 @@ function issue(overrides: Record<string, unknown> = {}) {
     severity: "high" as const,
     sourceStatus: "open" as const,
     stackTrace: [],
-    occurrenceCount: 5,
     occurredAt: 1,
     raw: {},
     ...overrides,
@@ -33,7 +32,7 @@ describe("issue ingest", () => {
     await repo.ingest(
       {
         connectorId: "c1",
-        issues: [issue({ title: "boom2", occurrenceCount: 9 })],
+        issues: [issue({ title: "boom2" })],
         nextCursor: "c3",
       },
       NOW + 1,
@@ -46,12 +45,157 @@ describe("issue ingest", () => {
       .all() as Array<Record<string, unknown>>;
 
     expect(rows).toHaveLength(1);
-    expect(rows[0].title).toBe("boom2");
-    expect(rows[0].occurrence_count).toBe(9);
+    // 同步不覆盖用户可编辑字段；计数与本地状态照旧更新
+    expect(rows[0].title).toBe("boom");
     expect(rows[0].local_status).toBe("fixed");
     expect(
       sqlite.prepare("SELECT cursor FROM connectors WHERE id = 'c1'").get(),
     ).toMatchObject({ cursor: "c3" });
+  });
+
+  it("assigns issue_number on insert and keeps the first stack trace", async () => {
+    const { sqlite, handle } = seededDb();
+    const repo = new IssueRepo(handle);
+
+    const first = await repo.ingest(
+      {
+        connectorId: "c1",
+        issues: [
+          issue({
+            externalId: "e3",
+            stackTrace: [{ filename: "a.ts", function: "f", lineNo: 1 }],
+            sourceProjectSlug: "proj-a",
+          }),
+        ],
+      },
+      NOW,
+    );
+    await repo.ingest(
+      {
+        connectorId: "c1",
+        issues: [
+          issue({
+            externalId: "e3",
+            stackTrace: [{ filename: "b.ts", function: "g", lineNo: 2 }],
+            sourceProjectSlug: "proj-b",
+          }),
+        ],
+      },
+      NOW + 1,
+    );
+
+    expect(first.inserted).toEqual(["e3"]);
+    const row = sqlite
+      .prepare(
+        "SELECT issue_number, stack_trace, source_project_slug FROM issues WHERE external_id = 'e3'",
+      )
+      .get() as {
+      issue_number: number;
+      stack_trace: string;
+      source_project_slug: string;
+    };
+    expect(row.issue_number).toBe(1);
+    expect(JSON.parse(row.stack_trace)[0].filename).toBe("a.ts");
+    expect(row.source_project_slug).toBe("proj-a");
+  });
+
+  it("writes stack traces without touching counts or raw", async () => {
+    const { sqlite, handle } = seededDb();
+    const repo = new IssueRepo(handle);
+    await repo.ingest(
+      { connectorId: "c1", issues: [issue({ externalId: "e4" })] },
+      NOW,
+    );
+
+    repo.updateStackTrace(
+      "c1",
+      "e4",
+      {
+        exceptions: [
+          {
+            type: "Error",
+            value: "boom",
+            mechanism: null,
+            frames: [
+              {
+                filename: "src/App.tsx",
+                function: "render",
+                lineNo: 12,
+                contextChecked: true,
+              },
+            ],
+          },
+        ],
+        tags: {},
+        breadcrumbs: [],
+        request: null,
+      },
+      "fp-1",
+      NOW + 5,
+    );
+
+    const row = sqlite
+      .prepare(
+        "SELECT stack_trace, fingerprint, raw FROM issues WHERE external_id = 'e4'",
+      )
+      .get() as {
+      stack_trace: string;
+      fingerprint: string;
+      raw: string;
+    };
+    expect(JSON.parse(row.stack_trace).exceptions[0].frames[0].filename).toBe(
+      "src/App.tsx",
+    );
+    expect(row.fingerprint).toBe("fp-1");
+    expect(JSON.parse(row.raw)).toEqual({});
+    expect(
+      repo.missingStackTrace("c1", 10).map((row) => row.externalId),
+    ).not.toContain("e4");
+  });
+
+  it("re-fetches legacy flat stacks once", async () => {
+    const { handle } = seededDb();
+    const repo = new IssueRepo(handle);
+    await repo.ingest(
+      {
+        connectorId: "c1",
+        issues: [
+          issue({
+            externalId: "e5",
+            stackTrace: [{ filename: "a.ts", function: "f", lineNo: 1 }],
+          }),
+        ],
+      },
+      NOW,
+    );
+
+    expect(
+      repo.missingStackTrace("c1", 10).map((row) => row.externalId),
+    ).toContain("e5");
+
+    repo.updateStackTrace("c1", "e5", {
+      exceptions: [
+        {
+          type: "Error",
+          value: "boom",
+          mechanism: null,
+          frames: [
+            {
+              filename: "a.ts",
+              function: "f",
+              lineNo: 1,
+              contextChecked: true,
+            },
+          ],
+        },
+      ],
+      tags: {},
+      breadcrumbs: [],
+      request: null,
+    });
+    expect(
+      repo.missingStackTrace("c1", 10).map((row) => row.externalId),
+    ).not.toContain("e5");
   });
 
   it("rolls back issues and cursor together when a row fails", async () => {

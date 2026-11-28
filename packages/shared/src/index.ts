@@ -1,7 +1,8 @@
-export { IpcRequestSchema } from "./ipc.ts";
+export { IpcRequestSchema, SentryConfigSchema } from "./ipc.ts";
 export type {
   IpcRequest,
   IpcResult,
+  SentryConfig,
   TaskEvent,
   TaskNotification,
   TaskNotificationKind,
@@ -11,3 +12,9 @@ export { RpcMessageSchema, encodeRpc, parseRpcLine } from "./rpc.ts";
 export type { RpcMessage } from "./rpc.ts";
 export { STAGE_ORDER, isRunning, isTerminalStatus, stageOf } from "./stage.ts";
 export type { IssueStage } from "./stage.ts";
+export {
+  deepSeekCostFromEvents,
+  formatCny,
+  isDeepSeekPeak,
+} from "./deepseek-pricing.ts";
+export type { DeepSeekCost, PricingEvent } from "./deepseek-pricing.ts";

@@ -1,67 +1,63 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { FolderKanban, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  FolderOpen,
+  MoreHorizontal,
+  Plug,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
-import { useProjects } from "../../lib/queries.ts";
+import { useDataSource, useProjects } from "../../lib/queries.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
-import type { Project } from "../../lib/types.ts";
+import { timeAgo } from "../../lib/format.ts";
+import type { DataSourceTestResult, Project } from "../../lib/types.ts";
 import {
   joinCommand,
   parseProjectCommands,
   splitCommand,
 } from "../../lib/command.ts";
-import { Badge } from "../../components/ui/badge.tsx";
+import { cn } from "../../lib/utils.ts";
 import { Button } from "../../components/ui/button.tsx";
-import { Card } from "../../components/ui/card.tsx";
+import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Switch } from "../../components/ui/switch.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
 import { Field, Input } from "../../components/ui/field.tsx";
+import { Dropdown } from "../../components/ui/dropdown.tsx";
+import { Menu, MenuItem } from "../../components/ui/menu.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { EmptyState } from "../../components/ui/empty.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
 
-export function ProjectsView() {
-  return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-6">
-        <div className="min-w-0">
-          <h1 className="text-title font-semibold text-ink">项目</h1>
-          <p className="text-caption text-ink-3">
-            修复运行的来源仓库与 Agent 权限配置。
-          </p>
-        </div>
-      </header>
-
-      <div className="min-h-0 flex-1 overflow-y-auto bg-canvas px-6 py-5 pb-8">
-        <div className="mx-auto w-full max-w-[1100px]">
-          <ProjectsSection />
-        </div>
-      </div>
-    </section>
-  );
+function baseName(path: string): string {
+  return path.replace(/\/+$/, "").split("/").pop() ?? "";
 }
 
-function ProjectsSection() {
+export function ProjectsView() {
   const { data: projects, isLoading } = useProjects();
   const queryClient = useQueryClient();
-  const [dialog, setDialog] = useState<{
-    open: boolean;
-    project: Project | null;
-  }>({
-    open: false,
-    project: null,
-  });
-  const [confirmDemo, setConfirmDemo] = useState(false);
   const list = projects ?? [];
-  const enabledCount = list.filter((project) => project.enabled).length;
-  const issueTotal = list.reduce(
-    (sum, project) => sum + project.issueCount,
-    0,
-  );
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDemo, setConfirmDemo] = useState(false);
+
+  const selected = creating
+    ? null
+    : (list.find((project) => project.id === selectedId) ?? null);
+
+  useEffect(() => {
+    if (creating) return;
+    if (selectedId && list.some((project) => project.id === selectedId)) return;
+    setSelectedId(list[0]?.id ?? null);
+  }, [creating, list, selectedId]);
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["projects"] });
+    await queryClient.invalidateQueries({ queryKey: ["data-source"] });
     await queryClient.invalidateQueries({ queryKey: ["stats"] });
     await queryClient.invalidateQueries({ queryKey: ["issues"] });
     await queryClient.invalidateQueries({ queryKey: ["tasks"] });
@@ -80,74 +76,147 @@ function ProjectsSection() {
     try {
       await call("demo.remove");
       setConfirmDemo(false);
-      await refresh();
+      setSelectedId(null);
       await queryClient.invalidateQueries({ queryKey: ["agent"] });
+      await refresh();
       toast.success("示例数据已移除");
     } catch (error) {
       toast.error(humanError(error));
     }
   }
 
-  function openRegister() {
-    setDialog({ open: true, project: null });
+  async function removeProject() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await call("projects.delete", { id: deleteTarget.id });
+      setDeleteTarget(null);
+      setSelectedId(null);
+      await queryClient.invalidateQueries({ queryKey: ["agent"] });
+      await refresh();
+      toast.success("项目及其关联数据已删除");
+    } catch (error) {
+      toast.error(humanError(error));
+    } finally {
+      setDeleting(false);
+    }
   }
 
+  const enabledCount = list.filter((project) => project.enabled).length;
+
   return (
-    <>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Stat label="项目" value={list.length} />
-        <Stat label="已启用" value={enabledCount} />
-        <Stat label="关联问题" value={issueTotal} />
+    <section className="flex min-h-0 flex-1 flex-col bg-canvas">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-6">
+        <div className="min-w-0">
+          <h1 className="text-title font-medium text-ink">项目</h1>
+          <p className="text-caption text-ink-3">
+            修复运行的来源仓库与 Agent 权限
+          </p>
+        </div>
         <Button
           variant="primary"
           size="sm"
-          className="ml-auto"
-          onClick={openRegister}
+          onClick={() => setCreating(true)}
         >
           <Plus className="size-3.5" />
           注册项目
         </Button>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="flex w-[300px] shrink-0 flex-col border-r border-line bg-app">
+          <p className="px-4 py-3 text-caption text-ink-3">
+            {list.length === 0
+              ? "还没有项目"
+              : `共 ${list.length} 个项目 · ${enabledCount} 个已启用`}
+          </p>
+          <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-4 [scrollbar-gutter:stable]">
+            {isLoading ? (
+              Array.from({ length: 3 }).map((_, index) => (
+                <Skeleton key={index} className="h-14 w-full" />
+              ))
+            ) : (
+              list.map((project) => (
+                <ProjectRow
+                  key={project.id}
+                  project={project}
+                  selected={!creating && project.id === selected?.id}
+                  onSelect={() => {
+                    setCreating(false);
+                    setSelectedId(project.id);
+                  }}
+                />
+              ))
+            )}
+          </div>
+        </aside>
+
+        <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+          <div className="mx-auto w-full max-w-[760px] px-8 py-6">
+            {isLoading ? (
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-7 w-1/3" />
+                <Skeleton className="h-40 w-full" />
+              </div>
+            ) : !creating && list.length === 0 ? (
+              <EmptyState
+                title="还没有项目"
+                description="注册一个本地 Git 仓库，才能开始修复。"
+                action={
+                  <Button variant="primary" onClick={() => setCreating(true)}>
+                    <Plus className="size-3.5" />
+                    注册项目
+                  </Button>
+                }
+              />
+            ) : creating || selected ? (
+              <ProjectPanel
+                key={selected?.id ?? "new"}
+                project={selected}
+                creating={creating}
+                onToggle={(enabled) => selected && void toggle(selected, enabled)}
+                onSaved={(projectId) => {
+                  setCreating(false);
+                  if (projectId) setSelectedId(projectId);
+                  void refresh();
+                }}
+                onCancelCreate={() => setCreating(false)}
+                onDelete={() => selected && setDeleteTarget(selected)}
+                onRemoveDemo={() => setConfirmDemo(true)}
+              />
+            ) : null}
+          </div>
+        </main>
       </div>
 
-      {isLoading ? (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {Array.from({ length: 2 }).map((_, index) => (
-            <Skeleton key={index} className="h-[150px] w-full" />
-          ))}
-        </div>
-      ) : list.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line bg-surface px-6 py-16">
-          <EmptyState
-            title="还没有项目"
-            description="注册一个本地 Git 仓库，才能开始修复。"
-            action={
-              <Button variant="primary" onClick={openRegister}>
-                <Plus className="size-3.5" />
-                注册项目
-              </Button>
-            }
-          />
-        </div>
-      ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
-          {list.map((project) => (
-            <ProjectCard
-              key={project.id}
-              project={project}
-              onToggle={(enabled) => void toggle(project, enabled)}
-              onEdit={() => setDialog({ open: true, project })}
-              onRemoveDemo={() => setConfirmDemo(true)}
-            />
-          ))}
-        </div>
-      )}
-
-      <ProjectDialog
-        open={dialog.open}
-        project={dialog.project}
-        onOpenChange={(open) => setDialog((current) => ({ ...current, open }))}
-        onSaved={() => void refresh()}
-      />
+      <Dialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title={`删除 ${deleteTarget?.name ?? "项目"}？`}
+        description="会同时删除该项目关联的问题、数据源配置、运行记录与 worktree，无法撤销。"
+        footer={
+          <>
+            <Button
+              variant="ghost"
+              onClick={() => setDeleteTarget(null)}
+              disabled={deleting}
+            >
+              取消
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => void removeProject()}
+              disabled={deleting}
+            >
+              {deleting ? "删除中…" : "删除项目"}
+            </Button>
+          </>
+        }
+      >
+        <p className="font-mono text-caption text-ink-2">{deleteTarget?.path}</p>
+      </Dialog>
 
       <Dialog
         open={confirmDemo}
@@ -169,105 +238,125 @@ function ProjectsSection() {
           你自己创建的问题和项目不受影响。
         </p>
       </Dialog>
-    </>
+    </section>
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function ProjectRow({
+  project,
+  selected,
+  onSelect,
+}: {
+  project: Project;
+  selected: boolean;
+  onSelect: () => void;
+}) {
   return (
-    <div className="min-w-[112px] rounded-lg border border-line bg-surface px-4 py-2.5">
-      <p className="text-micro text-ink-3">{label}</p>
-      <p className="mt-0.5 text-title-sm font-semibold text-ink tabular">
-        {value}
-      </p>
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
+      className={cn(
+        "group flex cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-2.5 outline-none transition-colors",
+        selected
+          ? "bg-surface-selected"
+          : "hover:bg-surface-hover focus-visible:bg-surface-hover",
+      )}
+    >
+      <span
+        className={cn(
+          "size-1.5 shrink-0 rounded-full",
+          project.enabled ? "bg-success" : "bg-ink-faint",
+        )}
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-caption font-medium text-ink">
+            {project.name}
+          </span>
+          {project.demo ? (
+            <span className="shrink-0 text-micro text-ink-faint">示例</span>
+          ) : null}
+        </div>
+        <p className="mt-0.5 truncate font-mono text-micro text-ink-3">
+          {project.path}
+        </p>
+      </div>
     </div>
   );
 }
 
-function ProjectCard({
-  project,
-  onToggle,
-  onEdit,
-  onRemoveDemo,
+function PanelSection({
+  title,
+  description,
+  action,
+  children,
 }: {
-  project: Project;
-  onToggle: (enabled: boolean) => void;
-  onEdit: () => void;
-  onRemoveDemo: () => void;
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
 }) {
-  const missingTest = !parseProjectCommands(project.commands).test?.length;
-
   return (
-    <Card elevation="raised" className="flex flex-col p-4">
-      <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-          <FolderKanban className="size-5" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="truncate text-label font-semibold text-ink">
-              {project.name}
-            </h2>
-            {project.demo ? <Badge>示例</Badge> : null}
-            {!project.enabled ? <Badge>已停用</Badge> : null}
-          </div>
-          <p className="mt-0.5 truncate font-mono text-micro text-ink-3">
-            {project.path}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <Badge>分支 {project.defaultBranch}</Badge>
-            <Badge tone={project.allowBash ? "success" : "neutral"}>
-              Bash {project.allowBash ? "允许" : "禁止"}
-            </Badge>
-            <Badge tone={project.allowNetwork ? "success" : "neutral"}>
-              联网 {project.allowNetwork ? "允许" : "禁止"}
-            </Badge>
-            <Badge tone={project.useWorktree ? "accent" : "neutral"}>
-              Worktree {project.useWorktree ? "启用" : "关闭"}
-            </Badge>
-            <span className="text-micro text-ink-3">
-              {project.issueCount} 个问题
-            </span>
-          </div>
-          {missingTest ? (
-            <p className="mt-2 text-micro text-warning">
-              未配置测试命令，自测会判定为失败
-            </p>
+    <section className="flex flex-col gap-3 border-b border-line-soft py-5 last:border-b-0">
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h3 className="text-caption font-medium text-ink-2">{title}</h3>
+          {description ? (
+            <p className="mt-0.5 text-caption text-ink-3">{description}</p>
           ) : null}
         </div>
-        <Switch
-          checked={project.enabled}
-          onCheckedChange={onToggle}
-          label={project.enabled ? "启用" : "停用"}
-        />
+        {action ? <div className="shrink-0">{action}</div> : null}
       </div>
-
-      <div className="mt-3 flex items-center justify-end gap-1 border-t border-line-soft pt-3">
-        {project.demo ? (
-          <Button variant="danger-ghost" size="sm" onClick={onRemoveDemo}>
-            <Trash2 className="size-3.5" />
-            移除示例
-          </Button>
-        ) : null}
-        <Button variant="ghost" size="sm" onClick={onEdit}>
-          <Pencil className="size-3.5" />
-          编辑
-        </Button>
-      </div>
-    </Card>
+      {children}
+    </section>
   );
 }
 
-function ProjectDialog({
-  open,
-  project,
-  onOpenChange,
-  onSaved,
+function PermissionRow({
+  title,
+  description,
+  checked,
+  onCheckedChange,
 }: {
-  open: boolean;
+  title: string;
+  description: string;
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-6 border-t border-line-soft py-2.5 first:border-t-0">
+      <div className="min-w-0">
+        <p className="text-caption text-ink">{title}</p>
+        <p className="mt-0.5 text-caption text-ink-3">{description}</p>
+      </div>
+      <Switch checked={checked} onCheckedChange={onCheckedChange} />
+    </div>
+  );
+}
+
+function ProjectPanel({
+  project,
+  creating,
+  onToggle,
+  onSaved,
+  onCancelCreate,
+  onDelete,
+  onRemoveDemo,
+}: {
   project: Project | null;
-  onOpenChange: (open: boolean) => void;
-  onSaved: () => void;
+  creating: boolean;
+  onToggle: (enabled: boolean) => void;
+  onSaved: (projectId?: string) => void;
+  onCancelCreate: () => void;
+  onDelete: () => void;
+  onRemoveDemo: () => void;
 }) {
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
@@ -278,9 +367,28 @@ function ProjectDialog({
   const [allowNetwork, setAllowNetwork] = useState(true);
   const [useWorktree, setUseWorktree] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const queryClient = useQueryClient();
 
+  const { data: dataSource } = useDataSource(project ? project.id : null);
+  const [dsEnabled, setDsEnabled] = useState(false);
+  const [dsBaseUrl, setDsBaseUrl] = useState("https://de.sentry.io");
+  const [dsOrgSlug, setDsOrgSlug] = useState("");
+  const [dsToken, setDsToken] = useState("");
+  const [dsProjectSlug, setDsProjectSlug] = useState("");
+  const [dsQuery, setDsQuery] = useState("is:unresolved");
+  const [dsStatsPeriod, setDsStatsPeriod] = useState("14d");
+  const [dsMaxPages, setDsMaxPages] = useState(2);
+  const [dsIncludeStacktrace, setDsIncludeStacktrace] = useState(true);
+  const [dsPollMinutes, setDsPollMinutes] = useState(5);
+  const [remoteProjects, setRemoteProjects] = useState<
+    DataSourceTestResult["projects"]
+  >([]);
+  const [dsTesting, setDsTesting] = useState(false);
+  const [dsSyncing, setDsSyncing] = useState(false);
+
+  // 只在切换项目时重置表单；后台刷新 projects 不覆盖正在编辑的输入
   useEffect(() => {
-    if (!open) return;
     const commands = parseProjectCommands(project?.commands);
     setName(project?.name ?? "");
     setPath(project?.path ?? "");
@@ -290,10 +398,98 @@ function ProjectDialog({
     setAllowBash(project?.allowBash ?? true);
     setAllowNetwork(project?.allowNetwork ?? true);
     setUseWorktree(project?.useWorktree ?? false);
-  }, [open, project]);
+  }, [project?.id]);
+
+  const hasDataSource = Boolean(dataSource);
+  useEffect(() => {
+    const config = dataSource?.config;
+    setDsEnabled(dataSource?.enabled ?? false);
+    setDsBaseUrl(config?.baseUrl ?? "https://de.sentry.io");
+    setDsOrgSlug(config?.orgSlug ?? "");
+    setDsToken("");
+    setDsProjectSlug(config?.projectSlug ?? "");
+    setDsQuery(config?.query ?? "is:unresolved");
+    setDsStatsPeriod(config?.statsPeriod ?? "14d");
+    setDsMaxPages(config?.maxPages ?? 2);
+    setDsIncludeStacktrace(config?.includeStacktrace ?? true);
+    setDsPollMinutes(
+      Math.max(1, Math.round((dataSource?.pollMs ?? 300_000) / 60_000)),
+    );
+    setRemoteProjects([]);
+  }, [project?.id, hasDataSource]);
+
+  const dsConfig = {
+    baseUrl: dsBaseUrl.trim(),
+    orgSlug: dsOrgSlug.trim(),
+    token: dsToken,
+    projectSlug: dsProjectSlug.trim(),
+    query: dsQuery.trim() || undefined,
+    statsPeriod: dsStatsPeriod.trim() || undefined,
+    includeStacktrace: dsIncludeStacktrace,
+    maxPages: dsMaxPages,
+  };
+
+  async function syncDataSourceNow() {
+    if (!project) return;
+    setDsSyncing(true);
+    try {
+      const result = await call<{ inserted: number; updated: number }>(
+        "projects.dataSource.syncNow",
+        { projectId: project.id },
+      );
+      toast.success(
+        `同步完成：新增 ${result.inserted}，更新 ${result.updated}`,
+      );
+      await queryClient.invalidateQueries({ queryKey: ["data-source"] });
+      await queryClient.invalidateQueries({ queryKey: ["projects"] });
+      await queryClient.invalidateQueries({ queryKey: ["issues"] });
+    } catch (error) {
+      toast.error(humanError(error));
+    } finally {
+      setDsSyncing(false);
+    }
+  }
+
+  async function testDataSource() {
+    setDsTesting(true);
+    try {
+      const result = await call<DataSourceTestResult>(
+        "projects.dataSource.test",
+        { projectId: project?.id, config: dsConfig },
+      );
+      setRemoteProjects(result.projects);
+      toast.success(`连接成功：${result.organization.name}`);
+    } catch (error) {
+      toast.error(humanError(error));
+    } finally {
+      setDsTesting(false);
+    }
+  }
+
+  async function pickDirectory() {
+    if (picking) return;
+    setPicking(true);
+    try {
+      const result = await call<{ path: string | null } | null>(
+        "app.pickDirectory",
+        { defaultPath: path.trim() || undefined },
+      );
+      const picked = result?.path;
+      if (!picked) return;
+      setPath(picked);
+      if (!name.trim()) setName(baseName(picked));
+    } catch (error) {
+      toast.error(humanError(error));
+    } finally {
+      setPicking(false);
+    }
+  }
+
+  const resolvedName = name.trim() || baseName(project?.path ?? path);
+  const missingTest = !parseProjectCommands(project?.commands).test?.length;
 
   async function submit() {
-    if (!name.trim() || saving) return;
+    if (!resolvedName || saving) return;
     if (!project && !path.trim()) return;
     setSaving(true);
     try {
@@ -308,16 +504,28 @@ function ProjectDialog({
       if (project) {
         await call("projects.update", {
           id: project.id,
-          name: name.trim(),
+          name: resolvedName,
           defaultBranch: branch.trim() || "main",
           commands,
           allowBash,
           allowNetwork,
           useWorktree,
         });
+        if (dsEnabled || dataSource) {
+          if (dsEnabled && (!dsOrgSlug.trim() || !dsProjectSlug.trim())) {
+            throw new Error("启用同步前请填写组织 slug 和 Sentry 项目");
+          }
+          await call("projects.dataSource.update", {
+            projectId: project.id,
+            enabled: dsEnabled,
+            config: dsConfig,
+            pollMs: dsPollMinutes * 60_000,
+          });
+        }
+        onSaved(project.id);
       } else {
-        await call("projects.register", {
-          name: name.trim(),
+        const updated = await call<Project[]>("projects.register", {
+          name: resolvedName,
           path: path.trim(),
           defaultBranch: branch.trim() || "main",
           commands,
@@ -325,9 +533,10 @@ function ProjectDialog({
           allowNetwork,
           useWorktree,
         });
+        const created =
+          updated.find((item) => item.path === path.trim()) ?? null;
+        onSaved(created?.id);
       }
-      onSaved();
-      onOpenChange(false);
       toast.success(project ? "项目已更新" : "项目已注册");
     } catch (error) {
       toast.error(humanError(error));
@@ -337,50 +546,103 @@ function ProjectDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={project ? "编辑项目" : "注册项目"}
-      description="指向一个已有的本地 Git 仓库。未启用 Worktree 时，Agent 会直接修改项目工作区。"
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button
-            variant="primary"
-            disabled={!name.trim() || (!project && !path.trim()) || saving}
-            onClick={() => void submit()}
-          >
-            {saving ? <Spinner className="text-primary-foreground" /> : null}
-            {project ? "保存" : "注册"}
-          </Button>
-        </>
-      }
-    >
-      <div className="flex flex-col gap-4">
+    <div className="flex flex-col">
+      <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
+        <div className="min-w-0">
+          <h2 className="truncate text-title font-medium text-ink">
+            {creating ? "注册项目" : (project?.name ?? "")}
+          </h2>
+          <p className="mt-1 truncate font-mono text-caption text-ink-3">
+            {creating
+              ? "指向一个已有的本地 Git 仓库"
+              : (project?.path ?? "")}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {project ? (
+            <Switch
+              checked={project.enabled}
+              onCheckedChange={onToggle}
+              label={project.enabled ? "已启用" : "已停用"}
+            />
+          ) : null}
+          {project ? (
+            <Menu
+              align="end"
+              trigger={
+                <IconButton aria-label="项目操作">
+                  <MoreHorizontal className="size-4" />
+                </IconButton>
+              }
+            >
+              {project.demo ? (
+                <MenuItem danger onClick={onRemoveDemo}>
+                  <span className="inline-flex items-center gap-2">
+                    <Trash2 className="size-3.5" /> 移除示例
+                  </span>
+                </MenuItem>
+              ) : (
+                <MenuItem danger onClick={onDelete}>
+                  <span className="inline-flex items-center gap-2">
+                    <Trash2 className="size-3.5" /> 删除项目
+                  </span>
+                </MenuItem>
+              )}
+            </Menu>
+          ) : null}
+        </div>
+      </div>
+
+      <PanelSection title="仓库">
         <Field label="名称">
           <Input value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
-        {!project ? (
-          <Field label="仓库路径" hint="绝对路径，包含 .git。">
-            <Input
-              value={path}
-              onChange={(event) => setPath(event.target.value)}
-              placeholder="/Users/you/code/project"
-              className="font-mono text-caption"
-            />
+        {creating ? (
+          <Field label="仓库路径" hint="绝对路径，包含 .git">
+            <div className="flex gap-2">
+              <Input
+                value={path}
+                onChange={(event) => setPath(event.target.value)}
+                placeholder="/Users/you/code/project"
+                className="flex-1 font-mono text-caption"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={picking}
+                onClick={() => void pickDirectory()}
+              >
+                {picking ? <Spinner /> : <FolderOpen className="size-3.5" />}
+                选择
+              </Button>
+            </div>
           </Field>
         ) : (
           <Field label="路径">
-            <Input value={project.path} readOnly className="font-mono text-caption opacity-60" />
+            <Input
+              value={project?.path ?? ""}
+              readOnly
+              className="font-mono text-caption opacity-60"
+            />
           </Field>
         )}
         <Field label="默认分支">
-          <Input value={branch} onChange={(event) => setBranch(event.target.value)} />
+          <Input
+            value={branch}
+            onChange={(event) => setBranch(event.target.value)}
+          />
         </Field>
+      </PanelSection>
+
+      <PanelSection
+        title="命令"
+        description="按空格拆分为参数，支持引号；不经过 shell，&& 与管道不会生效"
+      >
         <div className="grid grid-cols-2 gap-3">
-          <Field label="测试命令" hint="自测阶段执行；留空会判定失败。">
+          <Field
+            label="测试命令"
+            hint={missingTest ? "未配置，自测会判定为失败" : "自测阶段执行"}
+          >
             <Input
               value={testCommand}
               onChange={(event) => setTestCommand(event.target.value)}
@@ -388,7 +650,7 @@ function ProjectDialog({
               className="font-mono text-caption"
             />
           </Field>
-          <Field label="基线命令" hint="修改代码前执行，用于对比。">
+          <Field label="基线命令" hint="修改代码前执行，用于对比">
             <Input
               value={baselineCommand}
               onChange={(event) => setBaselineCommand(event.target.value)}
@@ -397,47 +659,213 @@ function ProjectDialog({
             />
           </Field>
         </div>
-        <p className="text-micro text-ink-3">
-          命令按空格拆分为参数，支持引号；不经过 shell，所以 `&amp;&amp;`、管道不会生效。
-        </p>
+      </PanelSection>
 
-        <div className="rounded-lg border border-line bg-app px-3 py-2">
-          <p className="mb-2 text-caption font-medium text-ink-2">Agent 权限</p>
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-caption text-ink">允许 Bash</p>
-                <p className="text-micro text-ink-3">
-                  关闭后 Agent 不能执行测试、构建或安装命令。
-                </p>
-              </div>
-              <Switch checked={allowBash} onCheckedChange={setAllowBash} />
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-caption text-ink">允许联网</p>
-                <p className="text-micro text-ink-3">
-                  关闭时通过命令钩子拦截常见联网命令；无沙箱后无法 OS 级强制。
-                </p>
-              </div>
-              <Switch checked={allowNetwork} onCheckedChange={setAllowNetwork} />
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="text-caption text-ink">启用 Worktree</p>
-                <p className="text-micro text-ink-3">
-                  关闭时 Agent 直接修改项目工作区；开启后每个任务使用独立 worktree。
-                </p>
-              </div>
-              <Switch checked={useWorktree} onCheckedChange={setUseWorktree} />
-            </div>
-          </div>
-          <p className="mt-2 text-micro text-ink-3">
-            工具固定为 Read / Edit / Write / Grep / Glob
-            {allowBash ? " / Bash" : ""}。
-          </p>
+      <PanelSection
+        title="Agent 权限"
+        description={`工具固定为 Read / Edit / Write / Grep / Glob${
+          allowBash ? " / Bash" : ""
+        }`}
+      >
+        <div className="flex flex-col">
+          <PermissionRow
+            title="允许 Bash"
+            description="关闭后 Agent 不能执行测试、构建或安装命令"
+            checked={allowBash}
+            onCheckedChange={setAllowBash}
+          />
+          <PermissionRow
+            title="允许联网"
+            description="关闭时通过命令钩子拦截常见联网命令；无沙箱后无法 OS 级强制"
+            checked={allowNetwork}
+            onCheckedChange={setAllowNetwork}
+          />
+          <PermissionRow
+            title="启用 Worktree"
+            description="关闭时 Agent 直接修改项目工作区；开启后每个任务使用独立 worktree"
+            checked={useWorktree}
+            onCheckedChange={setUseWorktree}
+          />
         </div>
+      </PanelSection>
+
+      {project ? (
+        <PanelSection
+          title="数据源 · Sentry"
+          description="同步该 Sentry 项目的问题，并自动绑定到本项目"
+          action={
+            <Switch checked={dsEnabled} onCheckedChange={setDsEnabled} />
+          }
+        >
+          {dsEnabled ? (
+            <div className="flex flex-col gap-3">
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="区域地址" hint="如 https://de.sentry.io">
+                  <Input
+                    value={dsBaseUrl}
+                    onChange={(event) => setDsBaseUrl(event.target.value)}
+                  />
+                </Field>
+                <Field label="组织 slug">
+                  <Input
+                    value={dsOrgSlug}
+                    onChange={(event) => setDsOrgSlug(event.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <Field
+                label="Auth Token"
+                hint={
+                  dataSource
+                    ? "留空沿用已保存的 token"
+                    : "需要 event:read / project:read / org:read"
+                }
+              >
+                <Input
+                  type="password"
+                  value={dsToken}
+                  onChange={(event) => setDsToken(event.target.value)}
+                  placeholder={dataSource ? "•••• 已保存" : "sntryu_…"}
+                />
+              </Field>
+
+              <div className="flex items-end gap-2">
+                <div className="min-w-0 flex-1">
+                  {remoteProjects.length > 0 ? (
+                    <Field label="Sentry 项目">
+                      <Dropdown
+                        ariaLabel="Sentry 项目"
+                        value={dsProjectSlug}
+                        onChange={setDsProjectSlug}
+                        options={remoteProjects.map((item) => ({
+                          value: item.slug,
+                          label: `${item.name} (${item.slug})`,
+                        }))}
+                        placeholder="请选择"
+                      />
+                    </Field>
+                  ) : (
+                    <Field
+                      label="Sentry 项目 slug"
+                      hint="可先测试连接，再从列表里选"
+                    >
+                      <Input
+                        value={dsProjectSlug}
+                        onChange={(event) => setDsProjectSlug(event.target.value)}
+                        placeholder="my-react-page"
+                        className="font-mono text-caption"
+                      />
+                    </Field>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={dsTesting}
+                  onClick={() => void testDataSource()}
+                >
+                  {dsTesting ? <Spinner /> : <Plug className="size-3.5" />}
+                  测试连接
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={!dataSource || dsSyncing}
+                  onClick={() => void syncDataSourceNow()}
+                  title={dataSource ? "立即同步" : "先保存才能同步"}
+                >
+                  {dsSyncing ? <Spinner /> : <RefreshCw className="size-3.5" />}
+                  同步
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="查询">
+                  <Input
+                    value={dsQuery}
+                    onChange={(event) => setDsQuery(event.target.value)}
+                  />
+                </Field>
+                <Field label="时间范围">
+                  <Input
+                    value={dsStatsPeriod}
+                    onChange={(event) => setDsStatsPeriod(event.target.value)}
+                  />
+                </Field>
+                <Field label="最多页数" hint="每页 100 条">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={dsMaxPages}
+                    onChange={(event) =>
+                      setDsMaxPages(Number(event.target.value) || 2)
+                    }
+                  />
+                </Field>
+                <Field label="间隔（分钟）">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={dsPollMinutes}
+                    onChange={(event) =>
+                      setDsPollMinutes(Number(event.target.value) || 5)
+                    }
+                  />
+                </Field>
+              </div>
+
+              <div className="flex items-center justify-between gap-6 border-t border-line-soft pt-3">
+                <div className="min-w-0">
+                  <p className="text-caption text-ink">拉取堆栈</p>
+                  <p className="mt-0.5 text-caption text-ink-3">
+                    新问题会额外请求最新事件补全堆栈
+                  </p>
+                </div>
+                <Switch
+                  checked={dsIncludeStacktrace}
+                  onCheckedChange={setDsIncludeStacktrace}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {dataSource?.lastError ? (
+            <p className="rounded-control border border-danger/25 bg-danger-soft px-2.5 py-1.5 text-caption text-danger">
+              最近错误：{dataSource.lastError}
+            </p>
+          ) : null}
+          {dataSource?.lastWarning ? (
+            <p className="rounded-control border border-warning/25 bg-warning-soft px-2.5 py-1.5 text-caption text-warning">
+              最近警告：{dataSource.lastWarning}
+            </p>
+          ) : null}
+          <p className="text-caption text-ink-3">
+            同步间隔 {dsPollMinutes} 分钟
+            {dataSource?.lastSyncedAt
+              ? ` · 最近同步 ${timeAgo(dataSource.lastSyncedAt)}`
+              : ""}
+          </p>
+        </PanelSection>
+      ) : null}
+
+      <div className="sticky bottom-0 -mx-8 mt-2 flex items-center justify-end gap-2 border-t border-line bg-canvas/95 px-8 py-3 backdrop-blur">
+        {creating ? (
+          <Button variant="ghost" onClick={onCancelCreate}>
+            取消
+          </Button>
+        ) : null}
+        <Button
+          variant="primary"
+          disabled={!resolvedName || (!project && !path.trim()) || saving}
+          onClick={() => void submit()}
+        >
+          {saving ? <Spinner className="text-primary-foreground" /> : null}
+          {creating ? "注册项目" : "保存更改"}
+        </Button>
       </div>
-    </Dialog>
+    </div>
   );
 }

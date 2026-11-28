@@ -51,6 +51,7 @@ function setup(
     runAgent: [] as Array<{
       phase: string;
       cwd: string;
+      prompt: string;
       permissions?: { allowBash: boolean; allowNetwork: boolean };
     }>,
     commands: [] as string[],
@@ -96,11 +97,13 @@ function setup(
     runAgent: async (req: {
       phase: string;
       cwd: string;
+      prompt: string;
       permissions?: { allowBash: boolean; allowNetwork: boolean };
     }) => {
       calls.runAgent.push({
         phase: req.phase,
         cwd: req.cwd,
+        prompt: req.prompt,
         permissions: req.permissions,
       });
       if (options.agentDelayMs) {
@@ -355,7 +358,7 @@ describe("task manager", () => {
   });
 
   it("replans after the plan is rejected", async () => {
-    const { tm, tasks, approvals } = setup();
+    const { tm, tasks, approvals, calls } = setup();
     const taskId = await toPlanReview(tm);
     const approval = await approvals.getPending(taskId);
     await tm.rejectPlan(taskId, approval!.id, "not the root cause");
@@ -364,6 +367,10 @@ describe("task manager", () => {
     await tm.runOnce(taskId);
 
     expect((await tasks.get(taskId))!.status).toBe("PLAN_REVIEW");
+    const replanPrompt = calls.runAgent.at(-1)!.prompt;
+    expect(replanPrompt).toContain("上一版方案");
+    expect(replanPrompt).toContain("fix null deref");
+    expect(replanPrompt).toContain("not the root cause");
   });
 
   it("completes approval when the decision was written but the status was not moved", async () => {

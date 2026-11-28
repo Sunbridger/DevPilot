@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { transition } from "./transition.ts";
+import { formatStackForPrompt } from "./issue.ts";
 import type { TaskStatus, TaskStep } from "./status.ts";
 import type {
   Lease,
@@ -20,11 +21,96 @@ function sha(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function planPrompt(issue: { title: string; descriptionMd: string } | null): string {
+/** 反馈只注入最近若干条并限制总长度，避免多轮修改把 prompt 撑爆。 */
+const FEEDBACK_MAX_ITEMS = 8;
+const FEEDBACK_MAX_CHARS = 1_500;
+const FEEDBACK_TOTAL_CHARS = 6_000;
+/** 上一版方案只带紧凑摘要，避免把完整 plan JSON 塞进 prompt。 */
+const PREVIOUS_PLAN_MAX_CHARS = 3_000;
+
+/** 把上一版方案压成可读文本：让 Agent 知道被驳回的是什么，而不是只看到评论。 */
+function compactPlan(payload: string): string {
+  try {
+    const plan = JSON.parse(payload) as Record<string, any>;
+    const rootCause = (plan.rootCause ?? {}) as Record<string, any>;
+    const evidence = Array.isArray(rootCause.evidence)
+      ? rootCause.evidence
+          .map((item: any) => `- ${item.file}:${item.line} ${item.why}`)
+          .join("\n")
+      : "";
+    const files = Array.isArray(plan.files)
+      ? plan.files.map((item: any) => `- ${item.path}: ${item.reason}`).join("\n")
+      : "";
+    const steps = Array.isArray(plan.steps)
+      ? plan.steps
+          .map((item: any) => `${item.order}. ${item.description}`)
+          .join("\n")
+      : "";
+    const testPlan = Array.isArray(plan.testPlan) ? plan.testPlan.join("；") : "";
+    const risks = Array.isArray(plan.risks) ? plan.risks.join("；") : "";
+
+    const text = [
+      `摘要：${String(plan.summary ?? "")}`,
+      `根因：${String(rootCause.statement ?? "")}`,
+      evidence ? `证据：\n${evidence}` : "",
+      files ? `拟改文件：\n${files}` : "",
+      steps ? `步骤：\n${steps}` : "",
+      testPlan ? `测试计划：${testPlan}` : "",
+      risks ? `风险：${risks}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return text.length > PREVIOUS_PLAN_MAX_CHARS
+      ? `${text.slice(0, PREVIOUS_PLAN_MAX_CHARS)}…`
+      : text;
+  } catch {
+    return "";
+  }
+}
+
+function recentFeedback(
+  history: Array<{ status: string; comment: string | null }>,
+): string[] {
+  const texts = history
+    .filter((approval) => approval.status === "rejected")
+    .map((approval) => approval.comment?.trim() ?? "")
+    .filter((text) => text.length > 0)
+    .slice(-FEEDBACK_MAX_ITEMS)
+    .map((text) =>
+      text.length > FEEDBACK_MAX_CHARS ? `${text.slice(0, FEEDBACK_MAX_CHARS)}…` : text,
+    );
+
+  const picked: string[] = [];
+  let total = 0;
+  for (let index = texts.length - 1; index >= 0; index -= 1) {
+    const text = texts[index]!;
+    if (total + text.length > FEEDBACK_TOTAL_CHARS) break;
+    picked.unshift(text);
+    total += text.length;
+  }
+  return picked;
+}
+
+function planPrompt(
+  issue: { title: string; descriptionMd: string; stackTrace?: string | null } | null,
+  feedback: string[] = [],
+  previousPlan = "",
+): string {
+  const stack = formatStackForPrompt(issue?.stackTrace ?? null);
   return [
     "你是 DevPilot 的修复规划器，只读分析，禁止修改文件。",
     `问题：${issue?.title ?? "unknown"}`,
     issue?.descriptionMd ?? "",
+    stack ? `堆栈：\n${stack}` : "",
+    previousPlan
+      ? `上一版方案（已被驳回，请在它的基础上修正，不要重复同样的问题）：\n${previousPlan}`
+      : "",
+    feedback.length > 0
+      ? [
+          "审批人已对上一版方案提出反馈。新方案必须逐条吸收并修正，不要重复被指出的问题：",
+          ...feedback.map((text, index) => `${index + 1}. ${text}`),
+        ].join("\n")
+      : "",
     "输出必须严格符合 FixPlan JSON schema，形状如下：",
     JSON.stringify(
       {
@@ -241,12 +327,18 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
     if (await checkCancel(task, lease)) return;
     const { path: worktreePath, permissions } = await workspaceOf(task);
     const issue = await deps.issues.get(task.issueId);
+    const history = await deps.approvals.listForTask(task.id);
+    const feedback = recentFeedback(history);
+    const lastRejected = [...history]
+      .reverse()
+      .find((approval) => approval.status === "rejected");
+    const previousPlan = lastRejected ? compactPlan(lastRejected.payload) : "";
     const result = await deps.agent.runAgent(
       {
         taskId: task.id,
         phase: "plan",
         cwd: worktreePath,
-        prompt: planPrompt(issue),
+        prompt: planPrompt(issue, feedback, previousPlan),
         limits: { maxTurns: 16, maxBudgetUsd: 0.75, timeoutMs: 10 * 60_000 },
         outputSchema: deps.fixPlanSchema,
         permissions,
@@ -619,8 +711,8 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
   return {
     enqueue,
     runOnce,
-    approvePlan: (taskId, approvalId, patch) =>
-      decideApproval(taskId, approvalId, "approved", null, patch),
+    approvePlan: (taskId, approvalId, patch, comment) =>
+      decideApproval(taskId, approvalId, "approved", comment ?? null, patch),
     rejectPlan: (taskId, approvalId, reason) =>
       decideApproval(taskId, approvalId, "rejected", reason),
     cancel,

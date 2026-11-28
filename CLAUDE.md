@@ -84,7 +84,7 @@ main 只拦截 `app.info`、`app.pendingIssue`、`app.revealWorktree`、`updates
 | `packages/agent` | 只包 Claude SDK：runtime、policies、guards、FixPlan schema |
 | `packages/git` | git CLI 封装：worktree、baseline、project 注册 |
 | `packages/shared` | IPC/Zod、RPC 帧、派生阶段 `stageOf` |
-| `packages/connectors` | Sentry 适配与轮询调度（已实现，未接入 worker） |
+| `packages/connectors` | Sentry HTTP 客户端、归一化与轮询调度；每个项目可配一个 Sentry 数据源 |
 | `packages/knowledge` | 复盘生成 + FTS 检索（已实现，未接入 UI/流程） |
 | `apps/worker` | 装配所有包 + RPC + tick 调度 |
 | `apps/desktop` | Electron main / preload / renderer |
@@ -107,14 +107,16 @@ main 只拦截 `app.info`、`app.pendingIssue`、`app.revealWorktree`、`updates
 - 问题列表的「状态」列读取 worker 返回的 `taskStatus/latestTaskStatus`（`lib/issue-status.ts`）；视图计数仍用 `@devpilot/shared` 的 `stageOf`。UI 不推导任务状态，也不能自行改状态。
 - 问题详情没有分段标签：六步 stepper（问题/方案/审批/修复/自测/完成）是唯一子导航。点击步骤后展示该步内容与执行日志；日志按状态事件切分，但只渲染 Agent 消息/工具/错误，状态行不展示。某一步没有 Agent 日志时不渲染日志区块；堆栈为空时不渲染折叠区。
 - Agent 的 `result` 事件携带 `usage`（`modelUsage` 汇总）。步骤标题右侧显示该步成本/token，运行卡片底部显示整条任务累计成本/token；旧运行没有 usage 时 token 显示 `—`。
-- 问题没有归档/恢复概念；只有无运行记录时才能删除。
+- 问题没有归档/恢复概念；有运行记录也能删除（有未结束任务时禁止），删除会一并清理任务记录与 worktree。
 - 样式：Tailwind v4 + `styles/tokens.css`，不新增零散 CSS 文件。组件基于 `@base-ui/react`、lucide、sonner、cmdk。
 
 ## 关键不变量
 
 - 不改状态机以迁就 UI；不绕过审批；不在 renderer 写 SQL 或业务规则。
-- 不重新引入归档/恢复；问题删除仅限无运行记录。
-- 新建问题必须绑定项目；Agent 权限是项目级配置（Bash/联网/Worktree），不要重新引入 OS 沙箱。
+- 不重新引入归档/恢复；问题删除允许有运行记录，但运行中的任务必须先结束。
+- 数据源按项目配置（项目编辑弹窗内），每个项目每个平台最多一条连接器；问题由同步产生，固定绑定到来源项目，不允许在问题详情里改绑。
+- 不再提供手工新建问题入口；`issues.create` 通道已移除。
+- Agent 权限是项目级配置（Bash/联网/Worktree），不要重新引入 OS 沙箱。
 - 不 commit/push/merge/checkout 用户分支；Agent 只在任务 worktree 内工作。
 - 时间戳统一 epoch ms INTEGER；SQLite WAL + `busy_timeout=5000`。
 - 测试运行方式不要改成系统 Node（ABI 原因见上）。

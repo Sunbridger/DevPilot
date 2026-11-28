@@ -84,6 +84,18 @@
   }
 }
 
+@keyframes status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 执行中/自测中的状态图标旋转；reduced-motion 由下方全局规则停用 */
+.status-spin {
+  animation: status-spin 1.2s linear infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

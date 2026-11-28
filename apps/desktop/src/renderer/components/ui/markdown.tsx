@@ -1,9 +1,16 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { cn } from "../../lib/utils.ts";
 
-export function Markdown({ children }: { children: string }) {
+export function Markdown({
+  children,
+  className,
+}: {
+  children: string;
+  className?: string;
+}) {
   return (
-    <div className="text-label leading-6 text-ink-2">
+    <div className={cn("text-label leading-6 text-ink-2", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{

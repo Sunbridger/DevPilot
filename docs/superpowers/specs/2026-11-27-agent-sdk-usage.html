@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DevPilot 的 Claude Agent SDK 用法与选型理由</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #fff;
+    --ink: #17181c;
+    --ink-2: #4b4f58;
+    --ink-3: #7b808a;
+    --line: #e4e6ea;
+    --line-soft: #eef0f3;
+    --accent: #3157d5;
+    --accent-soft: #eef2ff;
+    --danger: #c73535;
+    --danger-soft: #fdf0f0;
+    --warning: #a35b00;
+    --warning-soft: #fff7e8;
+    --success: #1f7a4d;
+    --success-soft: #ecf8f2;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14px/1.7 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  main { width: min(100% - 40px, 980px); margin: 40px auto 80px; }
+  h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.25; letter-spacing: -0.02em; }
+  h2 { margin: 36px 0 12px; font-size: 19px; letter-spacing: -0.01em; }
+  h3 { margin: 22px 0 8px; font-size: 15px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0 8px 22px; padding: 0; }
+  li { margin: 4px 0; }
+  code {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: #f0f1f4;
+    border: 1px solid var(--line-soft);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  pre {
+    margin: 10px 0;
+    padding: 14px 16px;
+    background: #15171c;
+    color: #e8eaf0;
+    border-radius: 8px;
+    overflow-x: auto;
+    font: 12px/1.6 var(--mono);
+  }
+  pre code { background: transparent; border: 0; padding: 0; color: inherit; }
+  .subtitle { margin: 0 0 28px; color: var(--ink-3); font-size: 13px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 12px 0;
+  }
+  .callout { border-radius: 10px; padding: 14px 16px; margin: 16px 0; border: 1px solid; }
+  .callout strong { display: block; margin-bottom: 4px; }
+  .callout.info { background: var(--accent-soft); border-color: #d7e0ff; }
+  .callout.warning { background: var(--warning-soft); border-color: #f1ddb8; }
+  .callout.success { background: var(--success-soft); border-color: #cde9db; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--line); background: var(--surface);
+    border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--ink-2);
+  }
+  .pill.success { color: var(--success); border-color: #cde9db; background: var(--success-soft); }
+  .pill.warning { color: var(--warning); border-color: #f0ddb8; background: var(--warning-soft); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line-soft); }
+  th { color: var(--ink-3); font-weight: 500; font-size: 12px; border-bottom-color: var(--line); }
+  td code { white-space: nowrap; }
+  .muted { color: var(--ink-3); }
+  .file { color: var(--ink-3); font-size: 11px; font-family: var(--mono); white-space: nowrap; }
+  @media (max-width: 720px) {
+    main { width: min(100% - 24px, 980px); margin-top: 24px; }
+    h1 { font-size: 24px; }
+    td code { white-space: normal; }
+  }
+  footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--ink-3); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>@anthropic-ai/claude-agent-sdk：用了哪些 API，为什么是它</h1>
+    <p class="subtitle">基于仓库当前代码（v0.3.332，锁定版本）· 2026-11-27</p>
+    <div class="meta">
+      <span class="pill success">1 个运行时入口：query()</span>
+      <span class="pill success">1 个类型：Options</span>
+      <span class="pill">随包分发 Claude Code CLI</span>
+      <span class="pill warning">CLI ≥ 2.1.314 强制门槛</span>
+    </div>
+  </header>
+
+  <div class="callout info">
+    <strong>一句话结论</strong>
+    <p>
+      项目没有直接用 Anthropic Messages API，也没有自研 agent 循环，而是把官方 <b>Claude Agent SDK</b> 当作「可编程的 Claude Code」：
+      调用 <code>query()</code> 启动一个完整的编码 Agent 会话，用 <code>Options</code> 控制工具面、权限、hooks、预算、结构化输出，
+      再消费它吐出的消息流。<b>选它是因为它把工具执行、权限模型、CLAUDE.md/settings 兼容、成本统计和 CLI 二进制都打包好了</b>，
+      这些正是 DevPilot 的修复闭环需要但不应自己重写的东西。
+    </p>
+  </div>
+
+  <h2>1. 实际用到的 API 面</h2>
+  <p>
+    整个仓库只在 <code>packages/agent/src/runtime.ts</code> 里 import 了 SDK：
+    <code>query</code> 与 <code>Options</code> 类型。其余包（core/worker/desktop）都通过 <code>AgentPort</code> 接口间接使用。
+  </p>
+
+  <pre><code>import { query } from "@anthropic-ai/claude-agent-sdk";
+import type { Options } from "@anthropic-ai/claude-agent-sdk";
+
+const conversation = query({ prompt: req.prompt, options });
+for await (const message of conversation) {
+  for (const event of toAgentEvents(message)) { /* 落库 → 推送 UI */ }
+}</code></pre>
+
+  <table>
+    <thead><tr><th>API</th><th>SDK 中的功能</th><th>DevPilot 里的作用</th><th>位置</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>query({ prompt, options })</code></td>
+        <td>启动一次 Claude Code 会话，返回 <code>AsyncIterable&lt;SDKMessage&gt;</code>；内部负责 spawn CLI、多轮工具调用、上下文压缩与重试。</td>
+        <td>Plan 与 Execute 两个阶段各调用一次，分别对应「只读规划」与「改代码」；两者是彼此独立的会话，见第 4 节。事件流被转成业务事件写日志。</td>
+        <td class="file">runtime.ts:76</td>
+      </tr>
+      <tr>
+        <td><code>Options</code></td>
+        <td>会话配置：工具白/黑名单、权限模式、hooks、设置源、预算、输出格式、可执行文件路径等。</td>
+        <td>所有 Agent 边界（谁能读、谁能写、能花多少钱）都收敛在这一个对象里，由 <code>policies.ts</code> 统一构造。</td>
+        <td class="file">policies.ts:22 / 48</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="muted">
+    注意：SDK 还导出 <code>tool()</code>、<code>createSdkMcpServer()</code>、<code>listSessions()</code>、<code>resume</code> 等能力，本项目一个都没用——
+    边界见第 6 节。
+  </p>
+
+  <h2>2. Options 的每个字段及其作用</h2>
+
+  <h3>2.1 工具面：能力级授权，不是提示词</h3>
+  <table>
+    <thead><tr><th>字段</th><th>Plan 阶段</th><th>Execute 阶段</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>tools</code></td>
+        <td><code>Read/Grep/Glob</code></td>
+        <td><code>Read/Edit/Write/Grep/Glob</code>（允许 Bash 时再加 <code>Bash</code>）</td>
+        <td>实际可用的工具集合。Plan 阶段根本不提供写工具，是从能力层而非 prompt 层保证只读。</td>
+      </tr>
+      <tr>
+        <td><code>allowedTools</code></td>
+        <td>同 <code>tools</code></td>
+        <td>同 <code>tools</code></td>
+        <td>预授权列表，与 <code>permissionMode</code> 配合避免无人值守时卡在确认。</td>
+      </tr>
+      <tr>
+        <td><code>disallowedTools</code></td>
+        <td><code>Bash/Write/Edit/NotebookEdit</code></td>
+        <td>不允许 Bash 时为 <code>["Bash"]</code></td>
+        <td>双保险：即使模型试图调用也会被拒绝。</td>
+      </tr>
+      <tr>
+        <td><code>permissionMode</code></td>
+        <td><code>dontAsk</code></td>
+        <td><code>default</code></td>
+        <td>Plan 无人值守且只读，直接不询问；Execute 走正常权限判定 + hooks。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 上下文与设置源：等价于在项目里直接跑 Claude Code</h3>
+  <ul>
+    <li><code>cwd</code>：会话工作目录。Worktree 模式指向任务 worktree，直接模式指向项目工作区。</li>
+    <li><code>settingSources: ["user","project","local"]</code>：加载 <code>~/.claude</code>、项目 <code>.claude/settings.json</code> 与 CLAUDE.md。这是「和本地 Claude Code 行为一致」的关键开关。</li>
+    <li><code>settings.permissions.blockReadsOutsideWorkingDirectories</code> / <code>blockWritesOutsideWorkingDirectories</code>：由 CLI 强制工作目录边界（需要 CLI ≥ 2.1.257 / 2.1.314）。</li>
+    <li><code>settings.permissions.deny: ["Bash(git push *)", "Bash(git remote *)"]</code>：Execute 阶段即便允许 Bash，也禁止推远端。</li>
+  </ul>
+
+  <h3>2.3 hooks：PreToolUse 守卫</h3>
+  <p>
+    <code>hooks.PreToolUse</code> 注册一个 matcher 为 <code>*</code> 的回调，所有工具调用前先过 <code>evaluateToolCall()</code>：
+  </p>
+  <ul>
+    <li>Git 只允许只读子命令（<code>status</code>/<code>diff</code>/<code>log</code> 等），写操作直接 deny。</li>
+    <li>文件类工具校验路径必须落在工作目录内（<code>assertInsideWorktree</code>）。</li>
+    <li>拦截 <code>~/.ssh</code>、<code>~/.aws</code>、<code>.npmrc</code> 等凭据路径。</li>
+    <li>拦截 <code>open</code>/<code>osascript</code>，避免 Agent 弹出 Terminal/Finder。</li>
+    <li>项目关闭联网时，尽量拦截 <code>curl</code>/<code>wget</code>/<code>npm install</code>/<code>git push</code> 等常见联网命令（无 OS 沙箱，只能尽力而为）。</li>
+  </ul>
+  <p class="muted">
+    hooks 的 <code>permissionDecision: "deny"</code> 优先级高于 allow/ask，即使在 <code>bypassPermissions</code> 下也生效——这是把业务安全策略落到 CLI 内部的方式。
+  </p>
+
+  <h3>2.4 预算、时长与取消</h3>
+  <table>
+    <thead><tr><th>字段</th><th>值（实际生效）</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><code>maxTurns</code></td><td>Plan 16 / Execute 40（self-test 3）</td><td>限制 Agent 的工具轮数，防发散。</td></tr>
+      <tr><td><code>maxBudgetUsd</code></td><td>Plan 0.75 / Execute 2（self-test 0.2）</td><td>SDK 侧成本硬上限，超出返回 <code>error_max_budget_usd</code>。</td></tr>
+      <tr><td><code>abortController</code></td><td>每次会话新建</td><td>把任务取消、外部 signal、超时定时器（Plan 10 分钟 / Execute 30 分钟）统一接到同一中止通道。</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">
+    小细节：<code>policies.ts</code> 里也写了 <code>maxTurns: 8/40</code>、<code>maxBudgetUsd: 0.5/2</code>，
+    但 <code>runtime.ts</code> 用请求级 <code>limits</code> 覆盖了它们；真正生效的是 <code>task-manager.ts</code> 传入的 16 / 0.75 与 40 / 2。
+  </p>
+
+  <h3>2.5 结构化输出：Plan 的 JSON Schema</h3>
+  <p>
+    Plan 阶段传入 <code>outputFormat: { type: "json_schema", schema: FixPlanSchema }</code>。
+    SDK 让模型按 schema 产出，并在结果里返回 <code>structured_output</code>；<code>FixPlanSchema</code> 要求
+    <code>summary / rootCause(含 file:line 证据) / files / steps / testPlan / risks</code>。
+    代码注释也写明：structured 已由 SDK 校验，即使 subtype 是 <code>error_max_turns</code>，只要有合法计划就继续进入审批。
+  </p>
+
+  <h3>2.6 打包后的可执行文件</h3>
+  <p>
+    <code>pathToClaudeCodeExecutable</code> 在开发时留空（SDK 自行解析），打包后必须显式指向
+    <code>Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude</code>。
+    否则 SDK 会尝试从 asar 内部 spawn，报 <code>ENOTDIR</code>。
+    <code>electron-builder.yml</code> 对 SDK 与平台二进制都做了 <code>asarUnpack</code>。
+  </p>
+
+  <h2>3. 消费的消息流（SDKMessage → 业务事件）</h2>
+  <p>
+    <code>packages/agent/src/messages.ts</code> 把 SDK 消息归一化成 6 种业务事件，保持纯函数、无 IO：
+  </p>
+  <table>
+    <thead><tr><th>SDK 消息</th><th>取的字段</th><th>业务事件</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>system / init</code></td>
+        <td><code>session_id</code>、<code>claude_code_version</code></td>
+        <td><code>session_started</code></td>
+        <td>拿到会话 ID；立刻做 CLI 版本门禁（&lt; 2.1.314 直接 abort + <code>CLI_TOO_OLD</code>）。</td>
+      </tr>
+      <tr>
+        <td><code>assistant</code></td>
+        <td>content 里的 <code>text</code> / <code>tool_use</code></td>
+        <td><code>assistant_text</code> / <code>tool_use</code></td>
+        <td>UI 展示 Agent 的说明与工具调用（名称、参数）。</td>
+      </tr>
+      <tr>
+        <td><code>user</code></td>
+        <td><code>tool_result</code></td>
+        <td><code>tool_result</code></td>
+        <td>把工具输出写进执行日志。</td>
+      </tr>
+      <tr>
+        <td><code>result</code></td>
+        <td><code>subtype</code>、<code>total_cost_usd</code>、<code>structured_output</code>、<code>result</code>、<code>usage</code>、<code>modelUsage</code></td>
+        <td><code>result</code></td>
+        <td>
+          判定成功/失败；写 <code>tasks.addCost</code>；取结构化计划；<br>
+          <code>modelUsage</code> 汇总 input/output/cache 读写 token，供 UI 显示成本与用量。
+        </td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>生命周期与错误处理</h3>
+  <ul>
+    <li>会话未启动（没有 <code>session_id</code>）→ 抛 <code>SESSION_NOT_STARTED</code>。</li>
+    <li>版本过旧 → 立刻 abort，不让旧 CLI 悄悄忽略 <code>blockWritesOutsideWorkingDirectories</code> 等设置。</li>
+    <li>SDK 可能在 <code>result</code> 之后才抛错（如 <code>error_max_turns</code>）→ 保留已产生的 subtype/cost/usage 返回给 TaskManager 先记账再判失败。</li>
+    <li>任务取消 / 超时 → 复用同一个 <code>AbortController</code>，在步骤边界生效（首版不硬杀子进程）。</li>
+  </ul>
+
+  <h2>4. Plan 与 Execute 是两个 Agent 吗？上下文怎么传？</h2>
+
+  <div class="callout info">
+    <strong>结论</strong>
+    <p>
+      是：两次<b>完全独立</b>的 <code>query()</code> 会话，每次都会新 spawn 一个 Claude Code 子进程，不共享会话历史，也没有用 <code>resume</code>。
+      上下文通过<b>应用层</b>传递：Plan 的结果先落成数据库里的 <code>plan_json</code>，经人工审批后，
+      再被完整拼进 Execute 的 prompt。两者共同拥有的只有同一个工作目录（磁盘上的代码）和这份计划文本。
+    </p>
+  </div>
+
+  <p>
+    SDK 返回的 <code>sessionId</code> 只用于日志/结果；数据库 schema 里虽然有 <code>plan_session_id</code> 与 <code>exec_session_id</code> 两列，
+    但代码里从未写入，所以「续接 Plan 会话继续执行」在本项目中连实现路径都没有。
+  </p>
+
+  <h3>4.1 数据链路（从 Plan 到 Execute）</h3>
+  <table>
+    <thead><tr><th>#</th><th>动作</th><th>数据形态</th><th>位置</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td>Plan 会话启动</td>
+        <td><code>planPrompt(issue)</code>：问题标题 + <code>descriptionMd</code> + 期望的 FixPlan 形状</td>
+        <td class="file">task-manager.ts:23-51</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td>Plan 产出</td>
+        <td><code>result.structured_output</code>（已按 <code>FixPlanSchema</code> 校验的 JSON）</td>
+        <td class="file">runtime.ts:93-106</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td>归一化 + 落库</td>
+        <td><code>normalizePlan()</code> 修正 confidence 位置 → <code>tasks.setPlan()</code> 写入 <code>plan_json</code></td>
+        <td class="file">task-manager.ts:53-71, 271-272</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td>审批材料</td>
+        <td><code>approvals.create({ payload: planJson, payloadHash: sha(planJson) })</code>，状态进入 <code>PLAN_REVIEW</code></td>
+        <td class="file">task-manager.ts:273-280</td>
+      </tr>
+      <tr>
+        <td>5</td>
+        <td>人工批准 / 驳回</td>
+        <td>批准 → <code>EXECUTING</code>；驳回 → 回 <code>PLANNING</code> 重新生成（不是修改旧计划）</td>
+        <td class="file">task-manager.ts:572-580</td>
+      </tr>
+      <tr>
+        <td>6</td>
+        <td>Execute 会话启动</td>
+        <td><code>executePrompt(task)</code> 把 <code>task.planJson</code> <b>原样</b>拼进 prompt</td>
+        <td class="file">task-manager.ts:73-80</td>
+      </tr>
+      <tr>
+        <td>7</td>
+        <td>独立自测</td>
+        <td>TaskManager 自己跑项目 <code>test</code> 命令，不采信 Agent 的“已完成”报告</td>
+        <td class="file">task-manager.ts:347-375</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>4.2 Execute 实际收到的 prompt</h3>
+  <pre><code>function executePrompt(task: TaskView): string {
+  return [
+    "按已批准的修复计划修改代码。",
+    "计划：",
+    task.planJson ?? "{}",
+    "只修改与该问题直接相关的文件；完成后运行项目测试并报告结果。",
+  ].join("\n");
+}</code></pre>
+  <p>
+    也就是说，Execute 并不“记得”Plan 阶段的任何探索过程。它拿到的是审批后的 JSON 文本
+    （<code>summary</code>、<code>rootCause</code> 及 <code>file:line</code> 证据、<code>files</code>、<code>steps</code>、<code>testPlan</code>、<code>risks</code>），
+    加上同一个 <code>cwd</code> 下真实存在的代码。它“按计划做”靠的是三件事：
+  </p>
+  <ol>
+    <li><b>Prompt 里字面包含整份计划</b>——模型不需要记忆，计划就在输入里。</li>
+    <li><b>工作目录相同</b>——Plan 看到的文件，Execute 也能读到（Worktree 模式是同一任务 worktree；直接模式是同一项目目录），计划里的 <code>file:line</code> 可以自行核对。</li>
+    <li><b>外部验证兜底</b>——无论 Agent 在回复里怎么声明，最终是否成功只看改动后 <code>test</code> 命令的退出码；diff 也由宿主用临时 <code>GIT_INDEX_FILE</code> 采集，Agent 无法伪造。</li>
+  </ol>
+
+  <h3>4.3 它不知道什么</h3>
+  <ul>
+    <li><b>Issue 原文不会进入 Execute。</b> <code>executePrompt</code> 只拼接 <code>planJson</code>，不包含 <code>issue.title/descriptionMd</code>。计划必须自包含，否则 Execute 只能靠代码本身猜意图。</li>
+    <li><b>Plan 的工具结果不会进入 Execute。</b> 读过的文件、grep 结果都只存在于 Plan 会话内，Execute 需要重新读取。</li>
+    <li><b>重试不会换计划。</b> 自测失败且 <code>attempt &lt; maxAttempts</code> 时，回到 <code>EXECUTING</code> 用同一份 <code>plan_json</code> 再开一个新会话；只有人工驳回才会回 <code>PLANNING</code> 重新生成计划。</li>
+  </ul>
+
+  <h3>4.4 审批时“编辑计划”的现状</h3>
+  <p>
+    <code>TaskManager.decideApproval</code> 支持在批准时传 <code>patch</code>，把修改合并进 <code>plan_json</code> 再执行
+    （<code>task-manager.ts:573-576</code>）。但当前链路是断的：renderer 的批准请求不发送 patch
+    （<code>plan-review.tsx:137-140</code>），worker 的 <code>tasks.approvePlan</code> handler 也只解构了
+    <code>taskId/approvalId</code>，把 patch 丢弃了（<code>bootstrap.ts:1154-1156</code>）。
+    所以目前实际生效的永远是该次 Plan 生成、并通过 hash 记录在 approvals 表里的原始计划。
+  </p>
+
+  <h3>4.5 为什么不用单会话 / resume</h3>
+  <table>
+    <thead><tr><th>方案</th><th>问题</th></tr></thead>
+    <tbody>
+      <tr><td>Plan 完成后同一会话继续执行</td><td>审批期间会话必须存活（进程/memory 绑定），崩溃或重启即丢；审批也无法真正“拦住”工具调用。</td></tr>
+      <tr><td>用 <code>resume: sessionId</code> 续接</td><td>审批后的计划修订无法注入；会话历史与 Plan 阶段工具输出一起被带进执行，成本和不可控性更高；且当前没有持久化 sessionId。</td></tr>
+      <tr><td>把 issue 原文也传给 Execute</td><td>目前刻意只传计划：审批的对象就是执行输入，避免“批了 A、跑的是 B”。代价是计划必须写得足够自包含。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.6 直接把 plan_json 注入 prompt，还是写文件让 Agent 去读？</h3>
+  <p>
+    两种方式最终都让同一份计划进入模型上下文（除非 Agent 根本没读文件），差别在于
+    <b>进入的时机、以什么身份进入、是否保证被读到</b>，以及工程约束。
+  </p>
+  <table>
+    <thead><tr><th>维度</th><th>直接注入 prompt（当前做法）</th><th>写文件 + 告知路径</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>进入上下文的方式</td>
+        <td>计划位于首条 user 消息，第一轮请求就必然在上下文里。</td>
+        <td>需要一次 Read 工具调用；多一轮往返，且模型可能漏读、读错版本或只读到截断内容。</td>
+      </tr>
+      <tr>
+        <td>Token 总量</td>
+        <td>4–6 KB 计划约 1.5–2k tokens，首轮计入，后续轮次走 prompt cache 复用。</td>
+        <td>首轮 prompt 省下这部分，但 Read 的 <code>tool_result</code> 会把同样内容再放进来（带行号，通常还略多），总量同量级，外加一次工具调用的结构开销。</td>
+      </tr>
+      <tr>
+        <td>首轮延迟</td>
+        <td>无额外往返。</td>
+        <td>+1 次工具往返（模型决定读 → 执行读 → 结果回传），通常多几秒。</td>
+      </tr>
+      <tr>
+        <td>遵循度</td>
+        <td>作为明确的任务指令出现，模型倾向当作权威输入执行。</td>
+        <td>作为“数据”出现，需要在 prompt 里额外强制“必须先读该文件并严格照做”，否则可能不读或走偏。</td>
+      </tr>
+      <tr>
+        <td>路径与安全边界</td>
+        <td>不新增任何文件访问。</td>
+        <td>当前 hooks（<code>assertInsideWorktree</code>）与 CLI 的 <code>blockReadsOutsideWorkingDirectories</code> 只允许读 cwd 内；文件放 worktree 外则读不到，放宽 guard 等于削弱现有安全边界。</td>
+      </tr>
+      <tr>
+        <td>Diff 污染</td>
+        <td>无。</td>
+        <td>若放进 worktree，会被 baseline 之后的 diff 捕获、出现在用户补丁里，还可能被 Agent 编辑或删除。</td>
+      </tr>
+      <tr>
+        <td>审批一致性</td>
+        <td><code>approvals.payloadHash</code> 直接对被执行的文本做哈希，审批对象 = 执行输入。</td>
+        <td>文件内容可能在审批后被改写或残留旧版本，需要额外做哈希校验与生命周期管理。</td>
+      </tr>
+      <tr>
+        <td>适用规模</td>
+        <td>几 KB、结构化、一次性的计划。</td>
+        <td>几十 KB 以上、需要按需检索，或被多阶段/多 Agent 共享的产物。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>
+    本项目的计划实测为 <b>4.3–5.9 KB</b>（本地数据库 3 条 <code>plan_json</code>，平均 4.8 KB，约 1.5–2k tokens），
+    相对于 Plan 会话动辄十万级的 token 量只占约 2%。因此直接注入在 token 上并不吃亏，
+    链条最短、审批一致性最强，也不破坏“只能读工作目录”的边界。
+  </p>
+
+  <div class="callout info">
+    <strong>如果将来计划变得很大</strong>
+    <p>
+      不建议退回“写进 worktree + 通用 Read”的方式（会污染 diff、突破路径约束）。
+      更合适的演进是用 MCP / 自定义只读工具暴露 <code>get_plan</code>：prompt 里只放摘要、关键步骤与计划 hash，
+      完整计划由受控工具按需读取——既省首轮上下文，又不放开文件系统边界。
+    </p>
+  </div>
+
+  <div class="callout warning">
+    <strong>一句话记住</strong>
+    <p>不是一个 Agent 的两个阶段，而是<b>两个一次性 Agent</b>；数据库里的 <code>plan_json</code> 就是它们之间唯一的“交接单”，人工审批是这张交接单的签章。</p>
+  </div>
+
+  <h2>5. 为什么选 Claude Agent SDK</h2>
+
+  <div class="callout success">
+    <strong>核心原因</strong>
+    <p>DevPilot 要的是「一个能在真实仓库里读代码、改代码、跑测试的编码 Agent」，不是「一次对话补全」。
+    Agent SDK 恰好把这条链路最难、最容易出错的部分封装好了，且行为与用户日常使用的 Claude Code 一致。</p>
+  </div>
+
+  <ol>
+    <li>
+      <b>自带完整 Agent 循环。</b>
+      多轮工具调用、Read/Edit/Write/Grep/Glob/Bash、失败重试、上下文压缩全部由 SDK/CLI 负责。
+      如果直接用 Messages API，这些都要自己实现（工具分发、权限、diff 应用、超长上下文处理），是数月工作量，且很难做得和 Claude Code 一样稳。
+    </li>
+    <li>
+      <b>权限与 hooks 是一等公民。</b>
+      <code>permissionMode</code>、<code>allowedTools/disallowedTools</code>、<code>PreToolUse</code> 钩子、
+      <code>permissions.deny</code>、工作目录读写边界，都是 CLI 内部执行的强约束。
+      DevPilot 的硬规则（Plan 无写权限、git 只读、凭据路径不可读）因此能落在能力层，而不是「prompt 里求模型别这么做」。
+    </li>
+    <li>
+      <b>与本地 Claude Code 行为一致。</b>
+      <code>settingSources</code> 加载用户/项目/本地设置、CLAUDE.md 与 hooks，用户已有的项目规范立刻生效；
+      排查问题时也可以拿「在项目里直接跑 Claude Code」作为对照。这直接对应产品定位：把 Claude Code 的修复能力产品化。
+    </li>
+    <li>
+      <b>结构化输出开箱即用。</b>
+      <code>outputFormat: json_schema</code> 让 Plan 直接是机器可校验的 <code>FixPlan</code>，
+      审批界面、hash、重新规划都基于这份结构化数据；不必自己写「解析模型自由文本」的脆弱逻辑。
+    </li>
+    <li>
+      <b>成本与用量原生可得。</b>
+      <code>total_cost_usd</code> 与 <code>modelUsage</code> 直接来自 CLI 的计费口径，UI 的每步/累计成本不需要自己估算 token 再乘单价（自定义端点除外）。
+    </li>
+    <li>
+      <b>可离线分发的 CLI 二进制。</b>
+      SDK 运行时 spawn 的是随包安装的 Claude Code 可执行文件（<code>claude-agent-sdk-darwin-arm64</code>），
+      不是用户机器上的全局安装。只要模型端点可用（官方或自定义 <code>ANTHROPIC_BASE_URL</code>），安装包就能独立工作；
+      这也让「版本锁定 + 版本门禁」有意义。
+    </li>
+    <li>
+      <b>确定性可控。</b>
+      依赖锁定 <code>0.3.332</code>，运行时校验 <code>claude_code_version ≥ 2.1.314</code>，
+      避免某个旧 CLI 静默忽略 sandbox/权限设置带来的安全回归。
+    </li>
+  </ol>
+
+  <h3>与「直接调 Messages API」的对比</h3>
+  <table>
+    <thead><tr><th>需求</th><th>直接用 Messages API</th><th>用 Agent SDK</th></tr></thead>
+    <tbody>
+      <tr><td>工具执行（读/改/搜/跑命令）</td><td>自己实现工具协议、并发、错误恢复</td><td>内置，且与 Claude Code 同款实现</td></tr>
+      <tr><td>权限/审批/hooks</td><td>自己设计并强制执行</td><td>CLI 级权限模型 + hooks + settings</td></tr>
+      <tr><td>CLAUDE.md / 项目设置</td><td>自己加载、拼 prompt</td><td><code>settingSources</code> 原生支持</td></tr>
+      <tr><td>结构化输出</td><td>自己校验 JSON、重试</td><td><code>outputFormat</code> + <code>structured_output</code></td></tr>
+      <tr><td>成本口径</td><td>自己按 token 与单价估算</td><td><code>total_cost_usd</code> 直接返回</td></tr>
+      <tr><td>换模型/端点</td><td>改客户端</td><td>环境变量 <code>ANTHROPIC_BASE_URL/MODEL/AUTH_TOKEN</code> 即可（设置页已接入）</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6. 刻意没用的 SDK 能力</h2>
+  <table>
+    <thead><tr><th>能力</th><th>为什么不用</th></tr></thead>
+    <tbody>
+      <tr><td>会话续接 / <code>resume</code></td><td>Plan 与 Execute 是两个独立会话，只通过 <code>plan_json</code> 传递结果。「重新修复」也是新建任务，不复用旧会话。</td></tr>
+      <tr><td><code>canUseTool</code> 回调</td><td>权限判定统一走 hooks + settings，避免两套策略并存。</td></tr>
+      <tr><td>OS 级 sandbox</td><td>已在 MVP 中移除：Worktree 是隔离边界，权限由项目配置 + hooks 控制（CLAUDE.md 明确「不要重新引入 OS 沙箱」）。</td></tr>
+      <tr><td>MCP servers / 自定义工具 / 子 Agent</td><td>当前只需要代码修复能力；引入会增加攻击面与不确定性。</td></tr>
+      <tr><td><code>review</code> 阶段</td><td><code>AgentPhase</code> 类型保留了 <code>"review"</code>，但流程只有 plan/execute 两段。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>7. 运行时与打包约束（踩过的坑）</h2>
+  <ul>
+    <li><b>asar</b>：SDK 与平台二进制必须 <code>asarUnpack</code>；worker bundle 内显式拼出 <code>app.asar.unpacked/.../claude</code> 路径传给 <code>pathToClaudeCodeExecutable</code>。</li>
+    <li><b>optionalDependencies</b>：electron-builder 不会自动收集 SDK 的平台二进制，因此在根 <code>package.json</code> 显式声明 <code>@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.332</code>。</li>
+    <li><b>bundle 策略</b>：main bundle 把 SDK 标为 external（原生依赖与动态加载），其余依赖（含 workspace 的 TS 源码包）必须打进 bundle。</li>
+    <li><b>版本门禁</b>：<code>MIN_CLI_VERSION = "2.1.314"</code>；<code>blockWritesOutsideWorkingDirectories</code> 需要 2.1.314，旧版本会静默忽略设置。</li>
+    <li><b>自检</b>：<code>--self-test</code> 在临时目录跑一次只读 Plan，验证二进制可执行、版本达标、只读策略生效（退出码 0）。</li>
+  </ul>
+
+  <h2>8. 最小示例（本项目的实际调用链）</h2>
+  <pre><code>// packages/agent/src/policies.ts —— Plan 策略
+const options = {
+  cwd,
+  permissionMode: "dontAsk",
+  tools: ["Read", "Grep", "Glob"],
+  disallowedTools: ["Bash", "Write", "Edit", "NotebookEdit"],
+  settingSources: ["user", "project", "local"],
+  hooks: buildGuardHooks(cwd),          // PreToolUse：git 只读、路径边界、凭据拦截
+  settings: {
+    permissions: {
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+    },
+  },
+};
+
+// packages/agent/src/runtime.ts —— 一次会话
+const conversation = query({ prompt, options });
+for await (const message of conversation) {
+  for (const event of toAgentEvents(message)) await onEvent(event);
+}
+// result 事件 → subtype / costUsd / structured_output / usage
+// TaskManager 据此记账、存 plan_json、进入人工审批</code></pre>
+
+  <footer>
+    生成于 2026-11-27 · 依据代码：packages/agent/src/{runtime,policies,messages,guards}、packages/core/src/task-manager.ts、
+    apps/worker/src/bootstrap.ts、apps/desktop/src/main/sdk-path.ts、electron-builder.yml。
+  </footer>
+</main>
+</body>
+</html>

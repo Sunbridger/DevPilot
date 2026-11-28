@@ -52,9 +52,4 @@ describe("sentry normalization", () => {
     expect(normalizeSentryIssue({ id: "2", status: "ignored" }).sourceStatus).toBe("ignored_upstream");
     expect(normalizeSentryIssue({ id: "3" }).sourceStatus).toBe("open");
   });
-
-  it("uses the upstream count instead of inventing one", () => {
-    expect(normalizeSentryIssue({ id: "1", count: 42 }).occurrenceCount).toBe(42);
-    expect(normalizeSentryIssue({ id: "2" }).occurrenceCount).toBe(0);
-  });
 });

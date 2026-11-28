@@ -20,9 +20,11 @@ import type { UpdateCheckResult } from "../../lib/types.ts";
 import {
   CNY_PER_USD,
   duration,
+  formatTokens,
   money,
   percent,
 } from "../../lib/format.ts";
+import { formatCny } from "../../lib/deepseek-pricing.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { Button } from "../../components/ui/button.tsx";
@@ -256,6 +258,14 @@ function StatsSection() {
   const { data: agent, isLoading } = useAgentStatus();
   const stats = agent?.last7d;
   const costReliable = agent?.costReliable ?? true;
+  const totalTokens = stats?.tokens.total ?? 0;
+  const costText = costReliable
+    ? stats && stats.costUsd > 0
+      ? money(stats.costUsd)
+      : "—"
+    : stats?.estimatedCny != null
+      ? formatCny(stats.estimatedCny)
+      : "以账单为准";
 
   return (
     <SectionCard
@@ -263,17 +273,17 @@ function StatsSection() {
       description={
         costReliable
           ? `来自本机 agent_tasks 的近 7 天数据；成本按 1 USD = ${CNY_PER_USD} CNY 估算。`
-          : `来自本机 agent_tasks 的近 7 天数据；${agent?.model ?? "自定义模型"} 端点不返回准确费用，成本以服务商账单为准。`
+          : `来自本机 agent_tasks 的近 7 天数据；成本按 ${agent?.model ?? "DeepSeek"} 官方定价估算（含峰谷价），以服务商账单为准。`
       }
     >
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, index) => (
             <Skeleton key={index} className="h-[68px] w-full" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           <StatCard
             icon={<CircleDot className="size-3.5" />}
             label="近 7 天运行"
@@ -296,12 +306,21 @@ function StatsSection() {
           <StatCard
             icon={<DollarSign className="size-3.5" />}
             label="总成本"
-            value={
-              !costReliable
-                ? "以账单为准"
-                : stats && stats.costUsd > 0
-                  ? money(stats.costUsd)
-                  : "—"
+            value={costText}
+            title={
+              costReliable
+                ? `按 1 USD = ${CNY_PER_USD} CNY 估算`
+                : "按 DeepSeek 官方定价估算（含峰谷价），以账单为准"
+            }
+          />
+          <StatCard
+            icon={<Cpu className="size-3.5" />}
+            label="Token 用量"
+            value={totalTokens > 0 ? formatTokens(totalTokens) : "—"}
+            title={
+              totalTokens > 0
+                ? `输入 ${formatTokens(stats?.tokens.input ?? 0)} · 输出 ${formatTokens(stats?.tokens.output ?? 0)} · 缓存读 ${formatTokens(stats?.tokens.cacheRead ?? 0)} · 缓存写 ${formatTokens(stats?.tokens.cacheCreation ?? 0)}`
+                : undefined
             }
           />
         </div>
@@ -314,13 +333,15 @@ function StatCard({
   icon,
   label,
   value,
+  title,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
+  title?: string;
 }) {
   return (
-    <div className="rounded-lg border border-line bg-surface px-3 py-3">
+    <div title={title} className="rounded-lg border border-line bg-surface px-3 py-3">
       <div className="flex items-center gap-1.5 text-micro text-ink-3">
         {icon}
         {label}

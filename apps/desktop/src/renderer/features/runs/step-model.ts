@@ -9,12 +9,12 @@ const STATUS_STEP: Record<TaskStatus, number> = {
   QUEUED: 0,
   PREPARING: 0,
   PLANNING: 1,
-  PLAN_REVIEW: 2,
-  EXECUTING: 3,
-  VERIFYING: 4,
-  COMPLETED: 5,
-  FAILED: 5,
-  CANCELLED: 5,
+  PLAN_REVIEW: 1,
+  EXECUTING: 2,
+  VERIFYING: 3,
+  COMPLETED: 4,
+  FAILED: 4,
+  CANCELLED: 4,
 };
 
 export function stepIndexForStatus(
@@ -35,14 +35,14 @@ export function failedStepIndex(step: string | null): number {
     case "BASELINE_TESTS":
     case "RUN_TESTS":
     case "RUN_EXECUTE":
-      return 3;
+      return 2;
     case "VERIFY_TESTS":
-      return 4;
+      return 3;
     case "COLLECT_DIFF":
     case "WRITE_REPORT":
-      return 5;
+      return 4;
     default:
-      return 3;
+      return 2;
   }
 }
 
@@ -84,6 +84,45 @@ export function stepState(
   if (index < current) return "done";
   if (index === current) return "current";
   return "pending";
+}
+
+/** 状态所属的界面步骤；审批等待与终态不属于任何步骤。 */
+function stepIndexOfStatus(status: TaskStatus): number | null {
+  switch (status) {
+    case "QUEUED":
+    case "PREPARING":
+      return 0;
+    case "PLANNING":
+      return 1;
+    case "PLAN_REVIEW":
+      return null;
+    case "EXECUTING":
+      return 2;
+    case "VERIFYING":
+      return 3;
+    default:
+      return null;
+  }
+}
+
+/**
+ * 每步纯执行耗时（ms）：按状态事件切分区间累加。
+ * 审批等待（PLAN_REVIEW）不计入方案步骤；多次重新规划会累加。
+ */
+export function stepElapsedMs(events: TaskEvent[], now = Date.now()): number[] {
+  const elapsed = [0, 0, 0, 0, 0];
+  let current: number | null = null;
+  let start = 0;
+
+  for (const event of events) {
+    const status = statusOf(event);
+    if (!status) continue;
+    if (current !== null) elapsed[current] += Math.max(0, event.ts - start);
+    current = stepIndexOfStatus(status);
+    start = event.ts;
+  }
+  if (current !== null) elapsed[current] += Math.max(0, now - start);
+  return elapsed;
 }
 
 export function stepStateLabel(state: RunStepState): string {

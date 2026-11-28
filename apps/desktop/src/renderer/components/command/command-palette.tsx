@@ -1,13 +1,12 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Command } from "cmdk";
 import { useEffect, useMemo, useState } from "react";
-import { CircleDot, FolderKanban, Plus, Settings } from "lucide-react";
+import { CircleDot, FolderKanban, Settings } from "lucide-react";
 import {
   issueFilterForTab,
   navActions,
   readStoredIssueTab,
 } from "../../app/navigation.ts";
-import { useShellActions } from "../../app/shell-context.tsx";
 import { useIssues, useProjects } from "../../lib/queries.ts";
 import { StatusIcon } from "../ui/status-icon.tsx";
 import { fileName } from "../../lib/format.ts";
@@ -32,7 +31,6 @@ export function CommandPalette({
   const query = useDebounced(search, 160);
   const { data: issues } = useIssues({ q: query });
   const { data: projects } = useProjects();
-  const { openCreateIssue } = useShellActions();
 
   useEffect(() => {
     if (!open) setSearch("");
@@ -70,11 +68,6 @@ export function CommandPalette({
 
               {search.trim() ? null : (
                 <Group heading="动作">
-                  <Row
-                    icon={<Plus className="size-3.5" />}
-                    label="新建问题"
-                    onSelect={() => run(() => openCreateIssue())}
-                  />
                   <Row
                     icon={<CircleDot className="size-3.5" />}
                     label="打开问题列表"

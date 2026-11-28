@@ -64,17 +64,14 @@ export function CardBody({
   return <div className={cn("min-w-0 p-4", className)} {...props} />;
 }
 
-/** 区块小标题：11px 大写风格的次要标签。 */
+/** 区块小标题：12px 常规字距的次要标签。 */
 export function SectionTitle({
   className,
   ...props
 }: HTMLAttributes<HTMLHeadingElement>) {
   return (
     <h3
-      className={cn(
-        "text-micro font-medium tracking-wide text-ink-3",
-        className,
-      )}
+      className={cn("text-caption font-medium text-ink-3", className)}
       {...props}
     />
   );

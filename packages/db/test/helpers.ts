@@ -9,8 +9,8 @@ export function seededDb() {
   d.sqlite.exec(`
     INSERT INTO projects (id, name, path, default_branch, created_at, updated_at)
       VALUES ('p1', 'proj', '/tmp/proj-p1', 'main', 0, 0);
-    INSERT INTO connectors (id, type, name, config_enc, created_at)
-      VALUES ('c1', 'sentry', 'sentry', x'00', 0);
+    INSERT INTO connectors (id, type, name, config_enc, enabled, created_at)
+      VALUES ('c1', 'sentry', 'sentry', x'00', 0, 0);
     INSERT INTO issues
       (id, connector_id, external_id, title, description_md, severity, source_status,
        content_hash, first_seen_at, last_seen_at, created_at, updated_at)
