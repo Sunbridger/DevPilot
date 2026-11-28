@@ -200,7 +200,7 @@ export function IssueList({
                         className="shrink-0 rounded border border-line px-1 text-micro text-ink-3"
                         title={`未自动修复：${autofixBlockLabel(issue.autofixBlocked)}`}
                       >
-                        未自动修复
+                        未自动修复 · {autofixBlockLabel(issue.autofixBlocked)}
                       </span>
                     </>
                   ) : null}

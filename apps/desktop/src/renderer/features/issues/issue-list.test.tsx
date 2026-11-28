@@ -102,7 +102,8 @@ describe("IssueList 行操作菜单", () => {
     );
     renderList([issue({ autofixBlocked: "release_missing" })]);
 
-    const badge = await screen.findByText("未自动修复");
+    const badge = await screen.findByText(/未自动修复/);
+    expect(badge.textContent).toContain("未取到 release");
     expect(badge.getAttribute("title")).toContain("未取到 release");
   });
 
@@ -113,7 +114,7 @@ describe("IssueList 行操作菜单", () => {
     renderList([issue({ autofixBlocked: "release_missing" })]);
 
     await waitFor(() => expect(callMock).toHaveBeenCalledWith("projects.list"));
-    await waitFor(() => expect(screen.queryByText("未自动修复")).toBeNull());
+    await waitFor(() => expect(screen.queryByText(/未自动修复/)).toBeNull());
   });
 
   it("hides the badge for issues that were not blocked", async () => {
@@ -123,7 +124,7 @@ describe("IssueList 行操作菜单", () => {
     renderList([issue({ autofixBlocked: null })]);
 
     await waitFor(() => expect(callMock).toHaveBeenCalledWith("projects.list"));
-    expect(screen.queryByText("未自动修复")).toBeNull();
+    expect(screen.queryByText(/未自动修复/)).toBeNull();
   });
 
   it("点击「删除问题」打开确认框，不跳转详情页", async () => {

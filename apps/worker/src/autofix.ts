@@ -155,11 +155,17 @@ export async function runAutofixSweep(
     let blockedHere = 0;
 
     for (const candidate of listCandidates(deps, project.id)) {
-      const expired = blockExpired(
-        candidate.autofix_blocked,
-        candidate.autofix_blocked_at,
-        now,
-      );
+      // release_missing 可能因为之后的新事件带上了 release 而恢复
+      const newOccurrence =
+        candidate.autofix_blocked === "release_missing" &&
+        candidate.autofix_blocked_at !== null &&
+        candidate.last_seen_at > candidate.autofix_blocked_at;
+      const expired =
+        blockExpired(
+          candidate.autofix_blocked,
+          candidate.autofix_blocked_at,
+          now,
+        ) || newOccurrence;
       if (candidate.autofix_blocked && expired) {
         deps.issues.clearBlocked(candidate.id, now);
       }

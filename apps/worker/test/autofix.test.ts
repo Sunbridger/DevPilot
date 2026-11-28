@@ -182,6 +182,25 @@ describe("autofix sweep", () => {
     expect(row.autofix_blocked).toBeNull();
   });
 
+  it("retries release_missing when the issue is seen again", async () => {
+    const { deps, db } = seeded();
+    db.sqlite
+      .prepare(
+        `UPDATE issues SET autofix_blocked = 'release_missing', autofix_blocked_at = ?,
+                           last_seen_at = ?
+          WHERE id = 'i1'`,
+      )
+      .run(NOW - 1000, NOW - 500);
+    deps.latestRelease = async (issueId: string) =>
+      issueId === "i1"
+        ? { ok: true as const, version: "v2" }
+        : { ok: false as const, reason: "release_missing" };
+
+    const report = await runAutofixSweep(deps);
+
+    expect(report.enqueued).toBe(1);
+  });
+
   it("retries a release_forbidden issue after 30 minutes", async () => {
     const { deps, db } = seeded();
     db.sqlite
