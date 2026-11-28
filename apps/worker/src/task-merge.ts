@@ -35,6 +35,7 @@ export interface MergeGitPort {
 export interface TaskMergeDeps {
   getTask(id: string): MergeTaskRow | null;
   getProject(id: string): MergeProjectRow | null;
+  getIssueTitle(issueId: string): string | null;
   git: MergeGitPort;
   setMerge(
     id: string,
@@ -142,11 +143,14 @@ export async function mergeTask(
       throw new Error("BRANCH_MISSING");
     }
 
+    const title = deps.getIssueTitle(fresh.issueId)?.trim();
     const result = await deps.git.mergeBranch({
       repoPath: project.path,
       targetBranch: args.targetBranch,
       sourceBranch: taskBranch,
-      message: `merge: ${taskBranch}`,
+      message: title
+        ? `merge: ${title} (${fresh.id.slice(0, 8)})`
+        : `merge: ${taskBranch}`,
       tempRoot: deps.worktreeRoot,
     });
     if (!result.ok) {

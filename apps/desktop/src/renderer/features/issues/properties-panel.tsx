@@ -5,7 +5,7 @@ import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { useProjectHealth, useProjects } from "../../lib/queries.ts";
 import { SOURCE_LABEL } from "../../lib/labels.ts";
-import { baselineLabel } from "../../lib/baseline.ts";
+import { baselineLabel, mergedLabel } from "../../lib/baseline.ts";
 import { cn } from "../../lib/utils.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { Card, CardBody, SectionTitle } from "../../components/ui/card.tsx";
@@ -28,6 +28,7 @@ export function PropertiesPanel({
   const { data: health } = useProjectHealth(
     useWorktree ? null : (project?.id ?? null),
   );
+  const merged = current ? mergedLabel(current) : null;
   const branch = current
     ? useWorktree
       ? `devpilot/${current.id.slice(0, 8)}`
@@ -84,21 +85,30 @@ export function PropertiesPanel({
         <Card>
           <CardBody className="flex flex-col gap-2.5">
             <SectionTitle>{useWorktree ? "Worktree" : "工作区"}</SectionTitle>
-            <div className="flex items-center justify-between gap-2 text-caption">
-              <span className="shrink-0 text-ink-3">分支</span>
-              <button
-                type="button"
-                onClick={() => {
-                  void navigator.clipboard.writeText(branch);
-                  toast.success("已复制分支名");
-                }}
-                className="flex min-w-0 items-center gap-1 font-mono text-ink-2 hover:text-ink"
-                title="复制分支名"
-              >
-                <span className="truncate">{branch}</span>
-                <Copy className="size-3 shrink-0" />
-              </button>
-            </div>
+            {merged ? (
+              <div className="flex items-center justify-between gap-2 text-caption">
+                <span className="shrink-0 text-ink-3">状态</span>
+                <span className="min-w-0 truncate font-mono text-success">
+                  {merged}
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 text-caption">
+                <span className="shrink-0 text-ink-3">分支</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(branch);
+                    toast.success("已复制分支名");
+                  }}
+                  className="flex min-w-0 items-center gap-1 font-mono text-ink-2 hover:text-ink"
+                  title="复制分支名"
+                >
+                  <span className="truncate">{branch}</span>
+                  <Copy className="size-3 shrink-0" />
+                </button>
+              </div>
+            )}
             <div className="flex items-center justify-between gap-2 text-caption">
               <span className="shrink-0 text-ink-3">基线</span>
               <span
@@ -119,6 +129,7 @@ export function PropertiesPanel({
                 })}
               </span>
             </div>
+            {merged ? null : (
             <Button
               variant="ghost"
               size="sm"
@@ -132,6 +143,7 @@ export function PropertiesPanel({
               <FolderOpen className="size-3.5" />
               {useWorktree ? "在 Finder 打开 worktree" : "在 Finder 打开项目"}
             </Button>
+            )}
           </CardBody>
         </Card>
       ) : null}

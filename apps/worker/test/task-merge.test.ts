@@ -54,6 +54,7 @@ function setup(overrides: {
   const deps: TaskMergeDeps = {
     getTask: () => task as never,
     getProject: () => project as never,
+    getIssueTitle: () => "同步异常：按钮点击回调中抛出",
     git: git as never,
     setMerge: (id, input) => calls.merges.push({ id, input }),
     isWorktreeDirty: vi.fn(async () => Boolean(overrides.dirtyWorktree)),
@@ -99,7 +100,7 @@ describe("getMergeTargets", () => {
 
 describe("mergeTask", () => {
   it("merges, records the result and cleans up", async () => {
-    const { deps, calls } = setup();
+    const { deps, calls, git } = setup();
 
     const result = await mergeTask(deps, {
       taskId: TASK_ID,
@@ -116,6 +117,11 @@ describe("mergeTask", () => {
     expect(calls.merges).toEqual([
       { id: TASK_ID, input: { commit: "c0ffee", branch: "main", at: 99 } },
     ]);
+    expect(git.mergeBranch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "merge: 同步异常：按钮点击回调中抛出 (abcdef12)",
+      }),
+    );
     expect(calls.removed).toEqual([TASK_ID]);
     expect(calls.deleted).toEqual([TASK_BRANCH]);
     expect(calls.logs).toHaveLength(1);

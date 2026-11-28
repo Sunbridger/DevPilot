@@ -124,6 +124,15 @@ async function listWorktrees(repoPath: string): Promise<WorktreeEntry[]> {
   return entries;
 }
 
+async function hasMergeHead(cwd: string): Promise<boolean> {
+  try {
+    await gitExec(cwd, ["rev-parse", "-q", "--verify", "MERGE_HEAD"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function runMerge(
   cwd: string,
   sourceBranch: string,
@@ -146,6 +155,15 @@ async function runMerge(
       await gitExec(cwd, ["merge", "--abort"]);
     } catch {
       /* 没有可中止的 merge 时忽略 */
+    }
+    if (await hasMergeHead(cwd)) {
+      // abort 没有生效时再尝试一次 reset --merge，绝不留半合并状态
+      try {
+        await gitExec(cwd, ["reset", "--merge"]);
+      } catch {
+        /* 下面统一复核 */
+      }
+      if (await hasMergeHead(cwd)) return { ok: false, code: "MERGE_FAILED" };
     }
     return files.length > 0
       ? { ok: false, code: "CONFLICT", files }

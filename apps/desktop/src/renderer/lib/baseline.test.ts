@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { baselineLabel } from "./baseline.ts";
+import { baselineLabel, mergedLabel } from "./baseline.ts";
 
 const base = {
   useWorktree: true,
@@ -35,5 +35,12 @@ describe("baselineLabel", () => {
     expect(
       baselineLabel({ ...base, useWorktree: false, currentBranch: null }),
     ).toBe("detached HEAD @abcdef12");
+  });
+
+  it("labels a merged task and hides the stale worktree", () => {
+    expect(
+      mergedLabel({ mergedAt: 1, mergedBranch: "main", mergeCommit: "c0ffee12" }),
+    ).toBe("已合并到 main @c0ffee12");
+    expect(mergedLabel({ mergedAt: null, mergedBranch: null, mergeCommit: null })).toBeNull();
   });
 });

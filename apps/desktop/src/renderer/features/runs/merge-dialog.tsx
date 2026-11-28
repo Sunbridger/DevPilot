@@ -10,7 +10,11 @@ import { Button } from "../../components/ui/button.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
 import { Field, Select } from "../../components/ui/field.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
-import { mergeBlockedReason, mergeDefaults } from "./merge-model.ts";
+import {
+  mergeBlockedReason,
+  mergeDefaults,
+  selectableBranches,
+} from "./merge-model.ts";
 
 function mergeError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error);
@@ -68,7 +72,12 @@ function MergeDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const { data: targets, isLoading } = useMergeTargets(task.id, open);
+  const {
+    data: targets,
+    isLoading,
+    error: targetsError,
+    refetch,
+  } = useMergeTargets(task.id, open);
   const [targetBranch, setTargetBranch] = useState("");
   const [removeWorktree, setRemoveWorktree] = useState(true);
   const [merging, setMerging] = useState(false);
@@ -140,24 +149,29 @@ function MergeDialog({
         </>
       }
     >
-      {isLoading || !targets ? (
+      {isLoading ? (
         <div className="flex items-center gap-2 py-6 text-caption text-ink-3">
           <Spinner className="size-3.5" /> 读取分支…
         </div>
-      ) : (
+      ) : targetsError ? (
+        <div className="flex items-center justify-between gap-3 py-4 text-caption text-danger">
+          <span>无法读取分支：{humanError(targetsError)}</span>
+          <Button variant="ghost" onClick={() => void refetch()}>
+            重试
+          </Button>
+        </div>
+      ) : !targets ? null : (
         <div className="flex flex-col gap-3">
           <Field label="目标分支">
             <Select
               value={targetBranch}
               onChange={(event) => setTargetBranch(event.target.value)}
             >
-              {targets.branches
-                .filter((branch) => branch !== targets.taskBranch)
-                .map((branch) => (
-                  <option key={branch} value={branch}>
-                    {branch}
-                  </option>
-                ))}
+              {selectableBranches(targets).map((branch) => (
+                <option key={branch} value={branch}>
+                  {branch}
+                </option>
+              ))}
             </Select>
           </Field>
           <p className="text-caption text-ink-3">

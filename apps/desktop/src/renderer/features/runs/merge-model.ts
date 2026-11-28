@@ -7,6 +7,13 @@ export function mergeDefaults(targets: MergeTargets): {
   return { targetBranch: targets.defaultBranch, removeWorktree: true };
 }
 
+/** 只允许合并到普通本地分支；任务自己的和其它任务的 devpilot 分支都不进入下拉。 */
+export function selectableBranches(targets: MergeTargets): string[] {
+  return targets.branches.filter(
+    (branch) => branch !== targets.taskBranch && !branch.startsWith("devpilot/"),
+  );
+}
+
 /** 弹窗确认按钮的禁用原因；null 表示可以合并。 */
 export function mergeBlockedReason(
   targets: MergeTargets,

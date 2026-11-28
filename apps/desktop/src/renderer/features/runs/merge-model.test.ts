@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { mergeBlockedReason, mergeDefaults } from "./merge-model.ts";
+import {
+  mergeBlockedReason,
+  mergeDefaults,
+  selectableBranches,
+} from "./merge-model.ts";
 import type { MergeTargets } from "../../lib/types.ts";
 
 function targets(overrides: Partial<MergeTargets> = {}): MergeTargets {
@@ -8,7 +12,7 @@ function targets(overrides: Partial<MergeTargets> = {}): MergeTargets {
     defaultBranch: "main",
     currentBranch: "main",
     dirty: false,
-    branches: ["main", "release", "devpilot/abcdef12"],
+    branches: ["main", "release", "devpilot/abcdef12", "devpilot/99999999"],
     merged: null,
     ...overrides,
   };
@@ -49,5 +53,9 @@ describe("mergeBlockedReason", () => {
         "main",
       ),
     ).toContain("已经合并过");
+  });
+
+  it("lists only real branches, never task branches", () => {
+    expect(selectableBranches(targets())).toEqual(["main", "release"]);
   });
 });

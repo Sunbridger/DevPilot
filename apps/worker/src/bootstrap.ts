@@ -1724,6 +1724,12 @@ const mergeDeps: TaskMergeDeps = {
         }
       : null;
   },
+  getIssueTitle: (issueId) => {
+    const row = handle.sqlite
+      .prepare("SELECT title FROM issues WHERE id = ?")
+      .get(issueId) as { title: string } | undefined;
+    return row?.title ?? null;
+  },
   git: {
     listBranches,
     currentBranch,
