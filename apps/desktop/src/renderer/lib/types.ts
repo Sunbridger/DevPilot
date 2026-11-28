@@ -73,6 +73,22 @@ export interface TaskSummary {
   projectName: string | null;
 }
 
+export interface MergeTargets {
+  taskBranch: string;
+  defaultBranch: string;
+  currentBranch: string | null;
+  dirty: boolean;
+  branches: string[];
+  merged: { commit: string; branch: string; at: number } | null;
+}
+
+export interface MergeOutcome {
+  commit: string;
+  targetBranch: string;
+  removedWorktree: boolean;
+  warning: string | null;
+}
+
 export interface PlanEvidence {
   file: string;
   line: number;

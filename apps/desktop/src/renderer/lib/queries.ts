@@ -7,6 +7,7 @@ import type {
   IssueDetail,
   IssueStats,
   IssueSummary,
+  MergeTargets,
   Project,
   ProjectDataSource,
   ProjectHealth,
@@ -25,6 +26,7 @@ export const qk = {
   task: (id: string) => ["task", id] as const,
   projects: ["projects"] as const,
   dataSource: (projectId: string) => ["data-source", projectId] as const,
+  mergeTargets: (taskId: string) => ["merge-targets", taskId] as const,
   stats: ["stats"] as const,
   agent: ["agent"] as const,
   settings: ["settings"] as const,
@@ -58,6 +60,15 @@ export function useTasks() {
   return useQuery({
     queryKey: qk.tasks,
     queryFn: () => call<TaskSummary[]>("tasks.list", {}),
+  });
+}
+
+export function useMergeTargets(taskId: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.mergeTargets(taskId ?? ""),
+    queryFn: () => call<MergeTargets>("tasks.mergeTargets", { taskId }),
+    enabled: enabled && Boolean(taskId),
+    staleTime: 0,
   });
 }
 
