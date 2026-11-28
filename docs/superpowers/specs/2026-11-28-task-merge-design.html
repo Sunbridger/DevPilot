@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>DevPilot · 完成任务合并设计（草案）</title>
+<style>
+  :root {
+    --ink: #1b1b1f;
+    --ink-2: #4b4b55;
+    --ink-3: #7a7a86;
+    --line: #e5e5ea;
+    --bg: #fbfbfc;
+    --card: #ffffff;
+    --accent: #2f6df6;
+    --accent-soft: #eef3ff;
+    --warn: #b45309;
+    --warn-soft: #fff7ed;
+    --danger: #b42318;
+    --danger-soft: #fef3f2;
+    --ok: #067647;
+    --ok-soft: #ecfdf3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  }
+  main { max-width: 980px; margin: 0 auto; padding: 48px 28px 96px; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 44px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 24px 0 8px; }
+  p { margin: 8px 0; color: var(--ink-2); }
+  ul, ol { margin: 8px 0; padding-left: 22px; color: var(--ink-2); }
+  li { margin: 4px 0; }
+  code, .mono { font-family: var(--mono); font-size: 13px; }
+  code { background: #f3f3f6; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  pre {
+    background: #14141a; color: #e8e8ef; padding: 14px 16px; border-radius: 10px;
+    overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+  }
+  .meta { color: var(--ink-3); font-size: 13px; margin-bottom: 28px; }
+  .meta b { color: var(--ink-2); font-weight: 500; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; margin: 14px 0;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; color: var(--ink-2); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout.danger { border-color: var(--danger); background: var(--danger-soft); }
+  .callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-3); margin-right: 6px; }
+  .tag.rec { border-color: #b7cdfb; background: var(--accent-soft); color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink-3); font-weight: 500; font-size: 12px; text-transform: none; }
+  td { color: var(--ink-2); }
+  .flow { display: grid; gap: 8px; margin: 12px 0; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+  .step .n { width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; margin-top: 3px; }
+  .step .t { color: var(--ink-2); }
+  .step .t b { color: var(--ink); font-weight: 600; }
+  .sketch { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; font-size: 13px; color: var(--ink-2); }
+  .sketch .bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 12px; }
+  .sketch .btn { background: var(--ink); color: #fff; border-radius: 7px; padding: 5px 12px; font-size: 12px; }
+  .sketch .btn.ghost { background: #fff; color: var(--ink-2); border: 1px solid var(--line); }
+  .sketch .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  .sketch .row:last-child { border-bottom: 0; }
+  .kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--ink-3); }
+  .muted { color: var(--ink-3); font-size: 12.5px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid, .two-col { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>完成任务合并 · 设计草案</h1>
+  <div class="meta">
+    <b>日期</b> 2026-11-28 ｜ <b>状态</b> 已实现 ｜ <b>范围</b> worker 新增「合并任务分支」git 能力 + 完成页 UI ｜ <b>不改</b> 任务状态机、Agent 工具面
+  </div>
+
+  <div class="callout warn">
+    <b>这是一次不变量变更，需要你明确批准。</b><br />
+    现有硬约束是「不 commit / push / merge / checkout 用户分支」。本方案新增的是<b>由用户点击触发的本地 merge</b>：Agent 仍然只读、只在任务 worktree 里工作；merge 由 worker 执行，不 push、不自动触发、不代用户解决冲突。
+  </div>
+
+  <h2>1. 现状（已核对代码）</h2>
+  <ul>
+    <li>Worktree 模式下，每个任务有独立分支 <code>devpilot/&lt;taskId 前 8 位&gt;</code> 与目录 <code>&lt;userData&gt;/worktrees/&lt;taskId&gt;</code>，创建后 <code>worktree lock</code>。</li>
+    <li>任务完成后只采集 diff（<code>COLLECT_DIFF</code>），分支与 worktree 都保留，等待人工处理。</li>
+    <li><code>removeWorktree()</code> 已存在（unlock → remove --force → prune），但目前没有调用入口。</li>
+    <li>直接模式（非 worktree）下 Agent 改的就是项目工作区，改动留在当前分支，没有可合并的分支。</li>
+    <li>项目已有 <code>default_branch</code>；worker 内所有 git 调用走 <code>gitExec</code>（关闭颜色与路径转义）。</li>
+    <li>worker 是唯一写 SQLite 的进程；merge 逻辑放在 worker 里可以复用这个单写者模型。</li>
+  </ul>
+
+  <h2>2. 目标与非目标</h2>
+  <div class="two-col">
+    <div class="card">
+      <h3>目标</h3>
+      <ul>
+        <li>任务 COMPLETED 后，用户可选择一个本地分支，把 <code>devpilot/&lt;id&gt;</code> 合并进去。</li>
+        <li>合并成功后可选删除任务 worktree 与分支，回收磁盘。</li>
+        <li>合并结果（目标分支、merge commit、时间）可追溯，界面能看到。</li>
+        <li>冲突、工作区脏、分支被占用等情况有明确失败原因，且绝不留半合并状态。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>非目标</h3>
+      <ul>
+        <li>不 push、不建 PR、不操作远端。</li>
+        <li>不自动合并；必须用户显式点击并确认目标分支。</li>
+        <li>第一版不让 Agent 解决冲突（见 §4 方案 B，作为后续阶段）。</li>
+        <li>不改任务状态机：合并是 COMPLETED 之后的附加动作，不新增状态。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>3. 核心问题：merge 在哪里发生？</h2>
+  <p>用户的 const 是「项目主工作区不能被偷偷动」。目标分支有两种处境：</p>
+  <table>
+    <thead><tr><th>目标分支处境</th><th>做法</th><th>对用户工作区的影响</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>A. 正被主工作区 checkout</b></td>
+        <td>在主工作区执行 merge，前置要求工作区干净（无未提交改动）</td>
+        <td>用户可见的当前分支前进一个 merge commit；不切换分支</td>
+      </tr>
+      <tr>
+        <td><b>B. 没有被任何 worktree checkout</b></td>
+        <td>在临时 worktree（<code>&lt;userData&gt;/worktrees/.merge-&lt;uuid&gt;</code>）里 checkout 目标分支并 merge，完成后删除临时 worktree</td>
+        <td>用户当前 checkout 完全不动</td>
+      </tr>
+      <tr>
+        <td><b>C. 目标分支就是任务分支 / 当前分支是别的</b></td>
+        <td>拒绝并提示，不自动切换用户的 checkout</td>
+        <td>无</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="callout">
+    <b>我的建议：</b>永远不替用户 <code>git checkout</code> 别的分支。目标分支被主工作区占用时，若工作区脏就报错让用户处理；否则就地 merge。未被占用时用临时 worktree，避免碰用户现场。这样「合并」不会改变用户「我现在在哪个分支」。
+  </div>
+
+  <h2>4. 谁来执行合并：三种方案</h2>
+  <table>
+    <thead><tr><th>方案</th><th>做法</th><th>优点</th><th>代价</th><th>结论</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>A. 纯 git（推荐）</b></td>
+        <td>worker 执行 <code>git merge --no-ff</code>，冲突即 <code>--abort</code> 并返回文件列表</td>
+        <td>快、零 token、结果可预测、失败可回滚</td>
+        <td>冲突需要人处理</td>
+        <td><span class="tag rec">第一版</span></td>
+      </tr>
+      <tr>
+        <td><b>B. Agent 解决冲突</b></td>
+        <td>冲突时在任务 worktree 内启动只读+Bash 的 Agent，读取冲突、改文件，再交人确认提交</td>
+        <td>能处理简单冲突</td>
+        <td>成本高、风险高、需要新的权限面；冲突解决本身可能改错</td>
+        <td>第二版可选，默认关闭</td>
+      </tr>
+      <tr>
+        <td><b>C. 让 Agent 全权合并</b></td>
+        <td>把「合并并 push」整体交给 Agent</td>
+        <td>一步到位</td>
+        <td>与「Agent 不碰用户分支」冲突，不可审计</td>
+        <td><span class="tag">否决</span></td>
+      </tr>
+    </tbody>
+  </table>
+  <p>你的直觉「重新启动一个 agent 自动合并」在冲突场景才有价值；无冲突时 agent 只是把 git 命令再执行一遍，反而多一层不确定性。所以第一版用纯 git，agent 留作后续「冲突助手」。</p>
+
+  <h2>5. 合并流程</h2>
+  <div class="flow">
+    <div class="step"><div class="n">1</div><div class="t"><b>前置校验</b>：任务必须 COMPLETED；项目必须 <code>use_worktree=1</code>；任务分支 <code>devpilot/&lt;id&gt;</code> 存在；目标分支存在；目标分支 ≠ 任务分支。</div></div>
+    <div class="step"><div class="n">2</div><div class="t"><b>定位目标分支</b>：<code>git worktree list --porcelain</code> 找出哪个 worktree checkout 了目标分支。只可能是项目主工作区或任务 worktree。</div></div>
+    <div class="step"><div class="n">3</div><div class="t"><b>占用检查</b>：若主工作区 checkout 目标分支 → 要求 <code>status --porcelain</code> 为空，否则返回 <code>DIRTY_TREE</code>。若目标被其他 worktree 占用 → 返回 <code>BRANCH_CHECKED_OUT</code>。</div></div>
+    <div class="step"><div class="n">4</div><div class="t"><b>冲突预检（可选）</b>：<code>git merge-tree --write-tree &lt;target&gt; &lt;task&gt;</code> 只读试算；有冲突直接返回冲突文件，不触碰分支。旧 git 版本不支持时跳过，直接进入下一步。</div></div>
+    <div class="step"><div class="n">5</div><div class="t"><b>执行 merge</b>：在主工作区（目标已 checkout）或临时 worktree 中执行 <code>git merge --no-ff devpilot/&lt;id&gt; -m "merge: &lt;issue 标题&gt; (&lt;taskId 前 8 位&gt;)"</code>。</div></div>
+    <div class="step"><div class="n">6</div><div class="t"><b>冲突处理</b>：merge 返回非 0 且存在未合并文件 → 立即 <code>git merge --abort</code>，返回 <code>CONFLICT</code> + 文件列表，分支保持原状。</div></div>
+    <div class="step"><div class="n">7</div><div class="t"><b>记录结果</b>：写 <code>agent_tasks.merged_at / merge_commit / merged_branch</code> 与任务日志 <code>merge</code> 事件。</div></div>
+    <div class="step"><div class="n">8</div><div class="t"><b>清理（用户勾选时）</b>：<code>removeWorktree(path)</code> → <code>git branch -d devpilot/&lt;id&gt;</code>。删除失败不影响「已合并」结论，只返回清理警告。</div></div>
+  </div>
+
+  <h3>临时 worktree 的边界</h3>
+  <pre>项目主工作区（不动）
+  │
+  ├─ 目标分支 main 未被 checkout
+  │     └─ git worktree add --detach? 不，checkout 分支：
+  │        git worktree add .merge-&lt;uuid&gt; main
+  │        cd .merge-&lt;uuid&gt; && git merge --no-ff devpilot/xxx
+  │        git worktree remove .merge-&lt;uuid&gt;
+  │
+  └─ 目标分支 main 正被主工作区 checkout
+        └─（工作区必须干净）在主工作区直接 git merge --no-ff devpilot/xxx</pre>
+
+  <div class="callout danger">
+    <b>红线：</b>不 stash、不 reset、不 checkout 用户当前分支、不删除用户未提交改动。工作区脏就停，把决定权交回用户。
+  </div>
+
+  <h2>6. 数据模型</h2>
+  <p>新增迁移 <code>0011_task_merge.sql</code>：</p>
+  <pre>ALTER TABLE agent_tasks ADD COLUMN merged_at INTEGER;
+ALTER TABLE agent_tasks ADD COLUMN merge_commit TEXT;
+ALTER TABLE agent_tasks ADD COLUMN merged_branch TEXT;</pre>
+  <p>状态仍是 COMPLETED（终态不变）；「是否已合并」由这三列表达。重复合并同一任务：若 <code>merged_at</code> 非空，返回 <code>ALREADY_MERGED</code> 并展示已有结果（第一版不做二次合并）。</p>
+
+  <h2>7. IPC 契约</h2>
+  <table>
+    <thead><tr><th>通道</th><th>参数</th><th>返回</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>tasks.mergeTargets</code></td>
+        <td><code>{ taskId }</code></td>
+        <td><code>{ branches: string[], currentBranch: string|null, dirty: boolean, taskBranch: string, defaultBranch: string }</code></td>
+      </tr>
+      <tr>
+        <td><code>tasks.merge</code></td>
+        <td><code>{ taskId, targetBranch, removeWorktree?: boolean }</code></td>
+        <td><code>{ commit: string, targetBranch: string, removedWorktree: boolean, warning?: string }</code></td>
+      </tr>
+    </tbody>
+  </table>
+  <p>错误码（字符串，renderer 映射文案）：<code>NOT_COMPLETED</code>、<code>NO_WORKTREE</code>、<code>BRANCH_MISSING</code>、<code>SAME_BRANCH</code>、<code>DIRTY_TREE</code>、<code>BRANCH_CHECKED_OUT</code>、<code>CONFLICT</code>（附 <code>files</code>）、<code>ALREADY_MERGED</code>、<code>MERGE_FAILED</code>。</p>
+
+  <h2>8. 界面草图</h2>
+  <div class="grid">
+    <div class="sketch">
+      <div class="bar"><b>Running · 完成</b><span class="muted">任务 669d6c21</span></div>
+      <div class="row"><span>状态</span><b style="color:var(--ok)">已完成</b></div>
+      <div class="row"><span>分支</span><code>devpilot/669d6c21</code></div>
+      <div class="row"><span>基线</span><code>release 0b809aeb @0b809ae</code></div>
+      <div class="row"><span>改动</span><span>3 files · +42 −7</span></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px">
+        <span class="btn ghost">查看 Diff</span>
+        <span class="btn">合并到分支…</span>
+      </div>
+    </div>
+    <div class="sketch">
+      <div class="bar"><b>合并到分支</b><span class="muted">669d6c21</span></div>
+      <div class="row"><span>任务分支</span><code>devpilot/669d6c21</code></div>
+      <div class="row"><span>目标分支</span><code>main ▾</code></div>
+      <div class="row"><span>主工作区</span><span style="color:var(--warn)">当前在 main，有未提交改动</span></div>
+      <label class="muted" style="display:block;margin-top:10px">
+        <input type="checkbox" checked /> 合并成功后删除 worktree 与任务分支
+      </label>
+      <div class="muted" style="margin-top:10px">合并只在本机进行，不会 push。</div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px">
+        <span class="btn ghost">取消</span>
+        <span class="btn">合并</span>
+      </div>
+    </div>
+  </div>
+  <ul>
+    <li>入口只在任务进入 COMPLETED 且项目开启 worktree 时出现；直接模式不显示（代码已在工作区）。</li>
+    <li>弹窗先拉 <code>tasks.mergeTargets</code>，把「主工作区脏」「目标分支被占用」直接标灰并解释，避免点下去才失败。</li>
+    <li>冲突失败后弹窗保留，展示冲突文件；用户可在项目仓库自行解决。</li>
+  </ul>
+
+  <h2>9. 安全与不变量</h2>
+  <ul>
+    <li>Agent 工具面不变：仍只读 git、仍只在任务 worktree 内工作。merge 是 worker 的确定性操作，不经过 Agent。</li>
+    <li>不 push、不建 PR、不操作远端；合并后是否 push 由用户自己决定。</li>
+    <li>不切换用户当前分支；临时 worktree 用完即删。</li>
+    <li>合并失败必须恢复原状（<code>merge --abort</code>），绝不留冲突标记在工作区。</li>
+    <li>同一项目同一时刻只允许一个 merge：worker 内按 projectId 加互斥锁；tick 与 merge 都在 worker 串行执行。</li>
+    <li>任务 worktree 被 lock：merge 不使用它作为目标；清理时走 <code>removeWorktree</code> 的 unlock 流程。</li>
+  </ul>
+
+  <h2>10. 边界清单</h2>
+  <table>
+    <thead><tr><th>场景</th><th>行为</th></tr></thead>
+    <tbody>
+      <tr><td>任务未完成 / 已取消 / 失败</td><td><code>NOT_COMPLETED</code>，不显示入口</td></tr>
+      <tr><td>项目关闭了 worktree</td><td><code>NO_WORKTREE</code>；界面不显示按钮</td></tr>
+      <tr><td>任务分支已被删除（用户手动清过）</td><td><code>BRANCH_MISSING</code></td></tr>
+      <tr><td>目标分支 = 任务分支</td><td><code>SAME_BRANCH</code></td></tr>
+      <tr><td>主工作区有未提交改动且目标分支被它 checkout</td><td><code>DIRTY_TREE</code>，提示先提交或 stash（由用户操作）</td></tr>
+      <tr><td>目标分支被另一个 worktree checkout</td><td><code>BRANCH_CHECKED_OUT</code></td></tr>
+      <tr><td>冲突</td><td><code>CONFLICT</code> + 文件列表；已 abort，分支不变</td></tr>
+      <tr><td>合并成功但删除 worktree 失败</td><td>仍返回成功，附 <code>warning</code></td></tr>
+      <tr><td>同一任务重复合并</td><td><code>ALREADY_MERGED</code>，展示原有 commit</td></tr>
+      <tr><td>任务 worktree 已不存在但分支还在</td><td>允许合并（分支足够）；清理时跳过 worktree</td></tr>
+      <tr><td>目标分支落后于任务基线</td><td>正常 merge，可能产生大量冲突；预检会提前告知</td></tr>
+    </tbody>
+  </table>
+
+  <h2>11. 测试策略</h2>
+  <ul>
+    <li><code>packages/git/test/merge.test.ts</code>（真实临时仓库）：
+      <ul>
+        <li>目标未被 checkout → 临时 worktree 合并成功，主工作区 HEAD 不变；</li>
+        <li>目标被主工作区 checkout 且干净 → 就地合并；脏 → <code>DIRTY_TREE</code> 且工作区不变；</li>
+        <li>冲突 → <code>CONFLICT</code>，分支未前进，<code>MERGE_HEAD</code> 不存在；</li>
+        <li>合并成功后 <code>removeWorktree</code> 与 <code>branch -d</code>。</li>
+      </ul>
+    </li>
+    <li><code>apps/worker/test/merge-rpc.test.ts</code>：错误码映射、重复合并、记录落库。</li>
+    <li>renderer：完成态才显示按钮；目标分支选项与脏状态提示；冲突文案。</li>
+    <li>回归：现有任务状态机与审批测试不受影响。</li>
+  </ul>
+
+  <h2>12. 分阶段</h2>
+  <ol>
+    <li><b>P1（本设计）</b>：纯 git 合并、目标选择、失败回滚、可选清理、记录与 UI。</li>
+    <li><b>P2（可选）</b>：冲突时启动受限 Agent 在临时 worktree 里尝试解决，产出改动由用户确认后再提交。</li>
+    <li><b>P3（可选）</b>：合并后一键 push / 创建 PR（需要单独的远端与权限设计）。</li>
+  </ol>
+
+  <h2>13. 需要你拍板</h2>
+  <table>
+    <thead><tr><th>#</th><th>问题</th><th>我的建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>1</td>
+        <td>目标分支正被主工作区 checkout 且工作区脏时：直接报错，还是允许自动 stash？</td>
+        <td><b>报错，不 stash</b>。自动 stash 会把用户的未提交改动藏起来，风险高于收益。</td>
+      </tr>
+      <tr>
+        <td>2</td>
+        <td>合并成功后是否自动运行项目 <code>test</code> 命令？</td>
+        <td><b>不自动跑</b>。合并是本地 git 操作，测试属于另一条流程；避免一次点击变成几分钟等待。可后续加「合并并测试」。</td>
+      </tr>
+      <tr>
+        <td>3</td>
+        <td>是否允许把同一任务合并到多个分支（例如先 main 再 release）？</td>
+        <td><b>第一版不允许</b>（<code>ALREADY_MERGED</code>）。需求明确后再放开，避免重复 merge commit。</td>
+      </tr>
+      <tr>
+        <td>4</td>
+        <td>删除 worktree 的默认勾选状态？</td>
+        <td><b>默认勾选</b>。合并完成即回收；用户可取消以保留现场。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p class="muted" style="margin-top:36px">草案 · 待批准后再进入实施计划。批准前不会改动任何生产代码。</p>
+</main>
+</body>
+</html>

@@ -119,7 +119,7 @@ main 只拦截 `app.info`、`app.pendingIssue`、`app.revealWorktree`、`updates
 - 数据源按项目配置（项目编辑弹窗内），每个项目每个平台最多一条连接器；问题由同步产生，固定绑定到来源项目，不允许在问题详情里改绑。
 - 不再提供手工新建问题入口；`issues.create` 通道已移除。
 - Agent 权限是项目级配置（Bash/联网/Worktree），不要重新引入 OS 沙箱。
-- 不 commit/push/merge/checkout 用户分支；Agent 只在任务 worktree 内工作。
+- Agent 不 commit/push/merge/checkout 用户分支，只在任务 worktree 内工作；**用户**可在任务完成后显式触发「合并到分支」（worker 执行本地 `git merge --no-ff`，不 push、不切换当前分支、不开 PR）。目标分支被主工作区 checkout 时要求工作区干净；否则在临时 worktree 里合并。冲突自动 `merge --abort` 回滚。
 - 时间戳统一 epoch ms INTEGER；SQLite WAL + `busy_timeout=5000`。
 - 测试运行方式不要改成系统 Node（ABI 原因见上）。
 - 首次启动会种入示例项目/问题/demo-repo（`app_settings.demo_seeded`），设置页可一键移除且不再自动种入。
