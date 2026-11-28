@@ -8,6 +8,15 @@ export {
   resolveCommit,
 } from "./manager.ts";
 export type { CreateWorktreeInput, StepInspection, WorktreeInfo } from "./manager.ts";
+export {
+  branchExists,
+  currentBranch,
+  deleteBranch,
+  isDirty,
+  listBranches,
+  mergeBranch,
+} from "./merge.ts";
+export type { MergeFailureCode, MergeInput, MergeResult } from "./merge.ts";
 export { captureWorktreeTree, collectPatch } from "./baseline.ts";
 export type { CollectedPatch } from "./baseline.ts";
 export { BaseRefError, WorktreeConflictError } from "./errors.ts";
