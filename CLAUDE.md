@@ -49,7 +49,9 @@ Worker --event 行--> Main --devpilot:event--> Renderer（React Query 失效、�
 - **状态机唯一来源**：`packages/core/src/status.ts` 的 `TRANSITIONS`。所有状态写入必须经 `transition()`；COMPLETED/FAILED/CANCELLED 是终态、无出边。「重新修复」= `tasks.enqueue` 新建任务（新 worktree、重新生成并审批 Plan），不是状态回退。
 - Worker 每 2 秒 tick，取最多 2 个非终态任务执行 `TaskManager.runOnce`。每个步骤用租约（TTL 31 分钟、心跳 15 秒）+ `lease_generation` fencing 写库，防止重复推进。
 - 流程：`QUEUED → PREPARING`（建 worktree）`→ PLANNING`（只读 Agent 产出结构化 Plan，落 `plan_json` + approvals）`→ PLAN_REVIEW`（人工批准）`→ EXECUTING`（采集 baseline tree，再让 Agent 改代码）`→ VERIFYING`（跑项目 `test` 命令）`→ COMPLETED`（采集 diff）。驳回回到 PLANNING 重新规划。
-- 自测判定只看改动后 `test` 退出码是否为 0；baseline 退出码只记录/展示。`attempt < maxAttempts`（默认 2）时重跑执行阶段。
+- 自测判定只看改动后 `test` 退出码是否为 0；baseline 退出码只记录/展示。`attempt < maxAttempts`（默认 2）时重跑执行阶段；自动任务 `max_attempts = 1`。
+- 自动修复：项目开启 `auto_fix` 后，worker 每轮 tick 先跑 sweep，把「该问题从未建过任务、仍 open、达到严重度阈值、在 `auto_fix_enabled_at` 之后仍出现」的问题自动入队。基线只能是 Sentry release 的 commit（release → `lastCommit.id` → 本地 `rev-parse`，缺失时按 SHA fetch 一次）；解析失败停止并写 `autofix_blocked`（`release_missing` / `release_forbidden` / `commit_missing`），绝不回落默认分支。
+- 自动任务才适用「关闭审批」：进 `PLAN_REVIEW` 后立即内部批准（`approvals.decided_by='auto'`），plan confidence 低于项目阈值则停留等人工。手工任务永远需要审批。`auto_fix` 强制 `use_worktree=1`；预算按人民币、任务 `created_at` 归本地日历日，换算逻辑在 `packages/shared/src/cost.ts`。
 - 取消：QUEUED/PLAN_REVIEW 立即取消；运行中写 `cancel_requested_at`，在下一个步骤边界生效（首版不硬杀 Agent）。
 - 同一 issue 只允许一个活跃任务（DB 部分唯一索引）；`tasks.enqueue` 幂等，返回已有任务 ID。
 - Worktree 是项目级开关，默认关闭。关闭时 Agent 直接在项目工作区运行，baseline/diff 仍用临时 `GIT_INDEX_FILE` 采集；开启时使用 `<userData>/worktrees/<taskId>`、分支 `devpilot/<taskId 前 8 位>`，基线是项目 `default_branch`，创建后 `worktree lock`。Diff 只含 Agent 在 baseline 之后的改动。
