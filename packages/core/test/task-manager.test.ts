@@ -28,6 +28,8 @@ function setup(
     useWorktree?: boolean;
     allowBash?: boolean;
     allowNetwork?: boolean;
+    autoFixRequireApproval?: boolean;
+    autoFixMinConfidence?: string;
   } = {},
 ) {
   const d = openDb(":memory:");
@@ -47,7 +49,11 @@ function setup(
   const worktreeRoot = mkdtempSync(join(tmpdir(), "devpilot-wt-"));
 
   const calls = {
-    createWorktree: [] as Array<{ branch: string; destPath: string }>,
+    createWorktree: [] as Array<{
+      branch: string;
+      destPath: string;
+      baseRef: string;
+    }>,
     runAgent: [] as Array<{
       phase: string;
       cwd: string;
@@ -74,8 +80,13 @@ function setup(
     createWorktree: async (input: {
       destPath: string;
       branch: string;
+      baseRef: string;
     }) => {
-      calls.createWorktree.push({ branch: input.branch, destPath: input.destPath });
+      calls.createWorktree.push({
+        branch: input.branch,
+        destPath: input.destPath,
+        baseRef: input.baseRef,
+      });
       mkdirSync(input.destPath, { recursive: true });
       return {
         path: input.destPath,
@@ -133,6 +144,9 @@ function setup(
       allowBash: options.allowBash ?? true,
       allowNetwork: options.allowNetwork ?? true,
       useWorktree: options.useWorktree ?? true,
+      autoFix: true,
+      autoFixRequireApproval: options.autoFixRequireApproval ?? true,
+      autoFixMinConfidence: options.autoFixMinConfidence ?? "medium",
     }),
   };
   const issues = {
@@ -435,5 +449,84 @@ describe("task manager", () => {
 
     const branches = calls.createWorktree.map((c) => c.branch);
     expect(new Set(branches).size).toBe(2);
+  });
+
+  it("creates the worktree from the task base commit when present", async () => {
+    const { tm, calls } = setup();
+    const task = await tm.enqueue({
+      issueId: "i1",
+      projectId: "p1",
+      origin: "auto",
+      baseCommit: "abc1234",
+    });
+
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect(calls.createWorktree[0]?.baseRef).toBe("abc1234");
+  });
+
+  it("auto-approves a confident autofix plan without a review notification", async () => {
+    const { tm, tasks, approvals, notifications } = setup({
+      autoFixRequireApproval: false,
+      autoFixMinConfidence: "medium",
+    });
+    const task = await tm.enqueue({
+      issueId: "i1",
+      projectId: "p1",
+      origin: "auto",
+      baseCommit: "abc1234",
+    });
+
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("EXECUTING");
+    const approval = (await approvals.listForTask(task.id))[0]!;
+    expect(approval.status).toBe("approved");
+    expect(approval.decidedBy).toBe("auto");
+    expect(notifications.map((n) => n.kind)).not.toContain("plan_review");
+  });
+
+  it("keeps a low-confidence autofix plan for human review", async () => {
+    const { tm, tasks, notifications, state } = setup({
+      autoFixRequireApproval: false,
+      autoFixMinConfidence: "medium",
+    });
+    const task = await tm.enqueue({
+      issueId: "i1",
+      projectId: "p1",
+      origin: "auto",
+      baseCommit: "abc1234",
+    });
+    state.agentStructured = {
+      ...validPlan,
+      rootCause: { ...validPlan.rootCause, confidence: "low" as const },
+    };
+
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("PLAN_REVIEW");
+    expect(notifications.map((n) => n.kind)).toContain("plan_review");
+  });
+
+  it("never auto-approves a manual task", async () => {
+    const { tm, tasks } = setup({ autoFixRequireApproval: false });
+
+    const taskId = await toPlanReview(tm);
+
+    expect((await tasks.get(taskId))!.status).toBe("PLAN_REVIEW");
+  });
+
+  it("sets a single execution attempt for autofix tasks", async () => {
+    const { tm, tasks } = setup();
+    const task = await tm.enqueue({
+      issueId: "i1",
+      projectId: "p1",
+      origin: "auto",
+    });
+
+    expect((await tasks.get(task.id))!.maxAttempts).toBe(1);
   });
 });

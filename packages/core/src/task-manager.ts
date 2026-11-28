@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { meetsConfidence } from "./autofix.ts";
 import { transition } from "./transition.ts";
 import { formatStackForPrompt } from "./issue.ts";
 import type { TaskStatus, TaskStep } from "./status.ts";
@@ -217,6 +218,7 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
     lease: Lease,
     to: TaskStatus,
     step: TaskStep | null,
+    opts?: { silent?: boolean },
   ): Promise<void> {
     const from = task.status as TaskStatus;
     const check = transition(from, to);
@@ -236,7 +238,7 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       await deps.tasks.markFinished(task.id, to, deps.now());
     }
     if (to === "PLAN_REVIEW") {
-      await notifyTask(task, "plan_review");
+      if (!opts?.silent) await notifyTask(task, "plan_review");
     } else if (to === "COMPLETED") {
       await notifyTask(task, "completed");
     } else if (to === "FAILED") {
@@ -312,7 +314,7 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
           repoPath: project.path,
           destPath: worktreePath,
           branch: `devpilot/${task.id.slice(0, 8)}`,
-          baseRef: project.defaultBranch,
+          baseRef: task.baseCommit ?? project.defaultBranch,
         });
         if (runId) {
           await deps.steps.completeStep(runId, task.id, lease, "{}", deps.now());
@@ -325,7 +327,7 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
 
   async function runPlan(task: TaskView, lease: Lease): Promise<void> {
     if (await checkCancel(task, lease)) return;
-    const { path: worktreePath, permissions } = await workspaceOf(task);
+    const { path: worktreePath, permissions, project } = await workspaceOf(task);
     const issue = await deps.issues.get(task.issueId);
     const history = await deps.approvals.listForTask(task.id);
     const feedback = recentFeedback(history);
@@ -372,7 +374,46 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       },
       deps.now(),
     );
-    await move(task, lease, "PLAN_REVIEW", "RUN_PLAN");
+    const autoEligible =
+      task.origin === "auto" && project.autoFixRequireApproval === false;
+    const rootCause = normalized.rootCause as Record<string, unknown>;
+    const confidence =
+      typeof rootCause.confidence === "string" ? rootCause.confidence : undefined;
+    const willAutoApprove =
+      autoEligible &&
+      meetsConfidence(confidence, project.autoFixMinConfidence ?? "medium");
+
+    await move(task, lease, "PLAN_REVIEW", "RUN_PLAN", {
+      silent: willAutoApprove,
+    });
+
+    if (autoEligible && !willAutoApprove) {
+      await deps.logs.append(
+        task.id,
+        "autofix_escalated",
+        { reason: "low_confidence", confidence: confidence ?? "low" },
+        deps.now(),
+      );
+      return;
+    }
+    if (willAutoApprove) {
+      await autoApprove(task, lease);
+    }
+  }
+
+  /** 自动任务且项目关闭审批时，在 PLAN_REVIEW 内立即批准。状态机不变。 */
+  async function autoApprove(task: TaskView, lease: Lease): Promise<void> {
+    const pending = await deps.approvals.getPending(task.id);
+    if (!pending) return;
+    const decided = await deps.approvals.decide(
+      pending.id,
+      "approved",
+      "auto-approved",
+      deps.now(),
+      "auto",
+    );
+    if (!decided) return;
+    await move(task, lease, "EXECUTING", "BASELINE_TESTS");
   }
 
   async function ensureBaseline(
@@ -699,10 +740,23 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
     return { ok: true };
   }
 
-  async function enqueue(input: { issueId: string; projectId: string }) {
+  async function enqueue(input: {
+    issueId: string;
+    projectId: string;
+    origin?: "manual" | "auto";
+    baseCommit?: string | null;
+  }) {
     const id = randomUUID();
+    const auto = input.origin === "auto";
     await deps.tasks.create(
-      { id, issueId: input.issueId, projectId: input.projectId },
+      {
+        id,
+        issueId: input.issueId,
+        projectId: input.projectId,
+        ...(input.origin ? { origin: input.origin } : {}),
+        baseCommit: input.baseCommit ?? null,
+        ...(auto ? { maxAttempts: 1 } : {}),
+      },
       deps.now(),
     );
     return { id };

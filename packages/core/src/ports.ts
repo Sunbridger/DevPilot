@@ -15,11 +15,20 @@ export interface TaskView {
   attempt: number;
   maxAttempts: number;
   planJson: string | null;
+  origin: string;
+  baseCommit: string | null;
 }
 
 export interface TaskStore {
   create(
-    input: { id: string; issueId: string; projectId: string },
+    input: {
+      id: string;
+      issueId: string;
+      projectId: string;
+      origin?: "manual" | "auto";
+      baseCommit?: string | null;
+      maxAttempts?: number;
+    },
     now?: number,
   ): Promise<void>;
   get(id: string): Promise<TaskView | null>;
@@ -108,6 +117,7 @@ export interface ApprovalStore {
     decision: "approved" | "rejected",
     comment?: string | null,
     now?: number,
+    decidedBy?: "human" | "auto",
   ): Promise<boolean>;
 }
 
@@ -231,7 +241,12 @@ export type Result<T = void> =
   | { ok: false; error: string };
 
 export interface TaskManager {
-  enqueue(input: { issueId: string; projectId: string }): Promise<{ id: string }>;
+  enqueue(input: {
+    issueId: string;
+    projectId: string;
+    origin?: "manual" | "auto";
+    baseCommit?: string | null;
+  }): Promise<{ id: string }>;
   runOnce(taskId: string): Promise<{ status: string; step: string | null }>;
   approvePlan(
     taskId: string,
