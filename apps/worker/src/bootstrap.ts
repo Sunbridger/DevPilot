@@ -322,7 +322,8 @@ const manager = createTaskManager({
     get: async (id) => {
       const row = handle.sqlite
         .prepare(
-          `SELECT id, path, default_branch, allow_bash, allow_network, use_worktree
+          `SELECT id, path, default_branch, allow_bash, allow_network, use_worktree,
+                  auto_fix, auto_fix_require_approval, auto_fix_min_confidence
              FROM projects WHERE id = ?`,
         )
         .get(id) as
@@ -333,6 +334,9 @@ const manager = createTaskManager({
             allow_bash: number;
             allow_network: number;
             use_worktree: number;
+            auto_fix: number;
+            auto_fix_require_approval: number;
+            auto_fix_min_confidence: string;
           }
         | undefined;
       return row
@@ -343,6 +347,9 @@ const manager = createTaskManager({
             allowBash: Boolean(row.allow_bash),
             allowNetwork: Boolean(row.allow_network),
             useWorktree: Boolean(row.use_worktree),
+            autoFix: Boolean(row.auto_fix),
+            autoFixRequireApproval: Boolean(row.auto_fix_require_approval),
+            autoFixMinConfidence: row.auto_fix_min_confidence,
           }
         : null;
     },
@@ -503,7 +510,7 @@ async function tick(): Promise<void> {
       .prepare(
         `SELECT id FROM agent_tasks
           WHERE status IN ('QUEUED','PREPARING','PLANNING','EXECUTING','VERIFYING')
-          ORDER BY updated_at LIMIT 2`,
+          ORDER BY (origin = 'manual') DESC, updated_at LIMIT 2`,
       )
       .all() as Array<{ id: string }>;
     for (const row of rows) {
