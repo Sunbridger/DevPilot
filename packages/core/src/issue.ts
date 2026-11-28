@@ -124,5 +124,7 @@ export interface NormalizedIssue {
   occurredAt: number;
   /** 上游平台项目标识（如 Sentry 的 project.slug），用于映射到本地项目 */
   sourceProjectSlug?: string;
+  /** 上游 release 版本号（Sentry 的 lastRelease.version）；自动修复用它定位 commit */
+  releaseVersion?: string;
   raw: unknown;
 }

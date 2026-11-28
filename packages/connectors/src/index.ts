@@ -12,6 +12,7 @@ export {
   fingerprintFromEvent,
   framesFromEvent,
   normalizeSentryIssue,
+  releaseFromEvent,
   stackFromEvent,
 } from "./sentry.ts";
 export type { SentryClient } from "./sentry.ts";

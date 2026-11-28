@@ -186,8 +186,17 @@ export function normalizeSentryIssue(raw: unknown): NormalizedIssue {
       ? Date.parse(String(source.lastSeen))
       : 0,
     sourceProjectSlug: source.project?.slug ? String(source.project.slug) : undefined,
+    releaseVersion: source.lastRelease?.version
+      ? String(source.lastRelease.version)
+      : undefined,
     raw,
   };
+}
+
+/** latest event 顶层的 release 字段；没有 release 时返回 null。 */
+export function releaseFromEvent(event: unknown): string | null {
+  const release = (event as Record<string, any> | null)?.release;
+  return typeof release === "string" && release.trim().length > 0 ? release : null;
 }
 
 /** 传输层由调用方注入，便于测试与替换（REST / 代理 / mock） */

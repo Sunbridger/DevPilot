@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeSentryIssue } from "../src/sentry.ts";
+import { normalizeSentryIssue, releaseFromEvent } from "../src/sentry.ts";
 
 function hugeStack(count: number) {
   return {
@@ -38,6 +38,20 @@ describe("sentry normalization", () => {
     expect(issue.externalId).toBe("x");
     expect(issue.title.length).toBeGreaterThan(0);
     expect(issue.severity).toBe("medium");
+  });
+
+  it("carries the last release version when the list payload has one", () => {
+    const issue = normalizeSentryIssue({
+      id: "1",
+      lastRelease: { version: "shop@abc1234" },
+    });
+    expect(issue.releaseVersion).toBe("shop@abc1234");
+  });
+
+  it("reads the release from a latest event", () => {
+    expect(releaseFromEvent({ release: "shop@abc1234" })).toBe("shop@abc1234");
+    expect(releaseFromEvent({ release: null })).toBeNull();
+    expect(releaseFromEvent(null)).toBeNull();
   });
 
   it("maps Sentry levels to severities", () => {

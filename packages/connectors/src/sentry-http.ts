@@ -117,6 +117,35 @@ export class SentryHttpClient implements SentryClient {
     }
   }
 
+  /**
+   * 读取某个 release 对应的 commit。
+   * Sentry 的 release 详情只有 lastCommit / versionInfo；提交列表是独立分页接口，这里不用。
+   */
+  async fetchRelease(
+    version: string,
+  ): Promise<{ commit: string | null } | { missing: true }> {
+    try {
+      const { body } = await this.get(
+        `/organizations/${encodeURIComponent(this.config.orgSlug)}/releases/${encodeURIComponent(version)}/`,
+      );
+      const release = (body ?? {}) as Record<string, any>;
+      const lastCommit = release.lastCommit?.id;
+      if (typeof lastCommit === "string" && lastCommit.length > 0) {
+        return { commit: lastCommit };
+      }
+      const buildHash = release.versionInfo?.buildHash;
+      if (typeof buildHash === "string" && /^[0-9a-f]{7,40}$/i.test(buildHash)) {
+        return { commit: buildHash };
+      }
+      return { commit: null };
+    } catch (err) {
+      if (err instanceof SentryHttpError && err.status === 404) {
+        return { missing: true };
+      }
+      throw err;
+    }
+  }
+
   /** 最多 maxPages 页；用于测试连接时的映射下拉。 */
   async listProjects(maxPages = 3): Promise<SentryProject[]> {
     const projects: SentryProject[] = [];

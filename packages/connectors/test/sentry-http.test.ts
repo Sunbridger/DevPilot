@@ -112,6 +112,43 @@ describe("SentryHttpClient", () => {
     await expect(client.fetchLatestEvent("123")).resolves.toBeNull();
   });
 
+  it("reads the commit from a release detail", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ version: "shop@abc1234", lastCommit: { id: "abc1234" } }),
+    );
+    const client = new SentryHttpClient(CONFIG, fetchMock as never);
+
+    await expect(client.fetchRelease("shop@abc1234")).resolves.toEqual({
+      commit: "abc1234",
+    });
+    const call = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(call[0]).toContain(
+      "https://de.sentry.io/api/0/organizations/org1/releases/shop%40abc1234/",
+    );
+  });
+
+  it("falls back to versionInfo.buildHash when lastCommit is absent", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({ versionInfo: { buildHash: "deadbeef" } }),
+    );
+    const client = new SentryHttpClient(CONFIG, fetchMock as never);
+    await expect(client.fetchRelease("v1")).resolves.toEqual({
+      commit: "deadbeef",
+    });
+  });
+
+  it("reports a missing release without throwing", async () => {
+    const fetchMock = vi.fn(async () => new Response("missing", { status: 404 }));
+    const client = new SentryHttpClient(CONFIG, fetchMock as never);
+    await expect(client.fetchRelease("v1")).resolves.toEqual({ missing: true });
+  });
+
+  it("surfaces forbidden release reads", async () => {
+    const fetchMock = vi.fn(async () => new Response("nope", { status: 403 }));
+    const client = new SentryHttpClient(CONFIG, fetchMock as never);
+    await expect(client.fetchRelease("v1")).rejects.toMatchObject({ status: 403 });
+  });
+
   it("lists projects for the mapping editor", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse([
