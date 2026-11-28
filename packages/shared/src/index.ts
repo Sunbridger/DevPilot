@@ -1,3 +1,4 @@
+export { CNY_PER_USD, taskCostCny } from "./cost.ts";
 export { IpcRequestSchema, SentryConfigSchema } from "./ipc.ts";
 export type {
   IpcRequest,

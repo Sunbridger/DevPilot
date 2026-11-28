@@ -31,6 +31,30 @@ describe("ipc contract", () => {
         .success,
     ).toBe(false);
   });
+
+  it("accepts autofix project settings", () => {
+    const parsed = IpcRequestSchema.safeParse({
+      ch: "projects.update",
+      args: {
+        id: "p1",
+        autoFix: true,
+        autoFixRequireApproval: false,
+        autoFixMinConfidence: "high",
+        autoFixDailyBudgetCny: 50,
+        autoFixMaxQueued: 1,
+      },
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects an empty autofix queue", () => {
+    expect(
+      IpcRequestSchema.safeParse({
+        ch: "projects.update",
+        args: { id: "p1", autoFixMaxQueued: 0 },
+      }).success,
+    ).toBe(false);
+  });
 });
 
 describe("rpc framing", () => {

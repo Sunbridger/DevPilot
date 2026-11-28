@@ -1,7 +1,17 @@
 import { z } from "zod";
 
 const SeveritySchema = z.enum(["critical", "high", "medium", "low", "info"]);
+const ConfidenceSchema = z.enum(["low", "medium", "high"]);
 const CommandsSchema = z.record(z.array(z.string()));
+
+const AutoFixFields = {
+  autoFix: z.boolean().optional(),
+  autoFixRequireApproval: z.boolean().optional(),
+  autoFixMinConfidence: ConfidenceSchema.optional(),
+  autoFixMinSeverity: SeveritySchema.optional(),
+  autoFixMaxQueued: z.number().int().min(1).max(20).optional(),
+  autoFixDailyBudgetCny: z.number().min(0).max(10_000).optional(),
+};
 
 export const SentryConfigSchema = z.object({
   baseUrl: z.string().trim().min(1).max(300),
@@ -115,6 +125,7 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
       allowBash: z.boolean().optional(),
       allowNetwork: z.boolean().optional(),
       useWorktree: z.boolean().optional(),
+      ...AutoFixFields,
     }),
   }),
 
@@ -129,6 +140,7 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
       allowBash: z.boolean().optional(),
       allowNetwork: z.boolean().optional(),
       useWorktree: z.boolean().optional(),
+      ...AutoFixFields,
     }),
   }),
 
@@ -240,13 +252,18 @@ export interface TaskEvent {
   payload: string | null;
 }
 
-export type TaskNotificationKind = "plan_review" | "completed" | "failed";
+export type TaskNotificationKind =
+  | "plan_review"
+  | "completed"
+  | "failed"
+  | "autofix_blocked";
 
 export interface TaskNotification {
   kind: TaskNotificationKind;
   taskId: string;
   issueId: string;
   issueTitle: string;
+  projectId?: string;
 }
 
 export type WorkerEvent =
@@ -258,4 +275,10 @@ export type WorkerEvent =
       connectorId: string;
       inserted: number;
       updated: number;
+    }
+  | {
+      type: "autofix_blocked";
+      projectId: string;
+      count: number;
+      reasons: Record<string, number>;
     };

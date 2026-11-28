@@ -115,7 +115,11 @@ export interface LogStore {
   append(taskId: string, kind: string, payload: unknown, now?: number): Promise<number>;
 }
 
-export type TaskNotificationKind = "plan_review" | "completed" | "failed";
+export type TaskNotificationKind =
+  | "plan_review"
+  | "completed"
+  | "failed"
+  | "autofix_blocked";
 
 export interface TaskNotifier {
   notify(
@@ -124,6 +128,7 @@ export interface TaskNotifier {
       taskId: string;
       issueId: string;
       issueTitle: string;
+      projectId?: string;
     },
     now?: number,
   ): Promise<void>;
@@ -136,6 +141,9 @@ export interface ProjectView {
   allowBash?: boolean;
   allowNetwork?: boolean;
   useWorktree?: boolean;
+  autoFix?: boolean;
+  autoFixRequireApproval?: boolean;
+  autoFixMinConfidence?: string;
 }
 
 export interface IssueView {
