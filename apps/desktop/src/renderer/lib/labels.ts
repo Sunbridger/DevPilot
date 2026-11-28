@@ -42,6 +42,12 @@ export const STEP_LABEL: Record<string, string> = {
   WRITE_REPORT: "写入报告",
 };
 
+/** 任务触发方式：手工点「开始修复」= manual；自动修复 sweep = auto。 */
+export const TRIGGER_LABEL: Record<string, string> = {
+  manual: "手动",
+  auto: "自动",
+};
+
 /** 自动修复被跳过的原因；与 worker 的 autofix_blocked 值一一对应。 */
 export const AUTOFIX_BLOCK_REASON_LABEL: Record<string, string> = {
   release_missing: "未取到 release",

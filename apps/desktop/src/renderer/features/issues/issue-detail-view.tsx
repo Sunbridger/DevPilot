@@ -19,7 +19,7 @@ import {
   useTaskEvents,
 } from "../../lib/queries.ts";
 import { call } from "../../lib/bridge.ts";
-import { SOURCE_LABEL, STAGE_LABEL } from "../../lib/labels.ts";
+import { SOURCE_LABEL, STAGE_LABEL, TRIGGER_LABEL } from "../../lib/labels.ts";
 import type { IssueStage } from "@devpilot/shared";
 import type { TaskStatus } from "../../lib/types.ts";
 import { humanError } from "../../lib/errors.ts";
@@ -345,6 +345,17 @@ export function IssueDetailView({
               {dateTime(issue.createdAt)}
             </span>
           </span>
+          {summaryTask ? (
+            <>
+              <span className="text-ink-faint">·</span>
+              <span title="手工触发或自动修复入队">
+                触发{" "}
+                <span className="text-ink-2">
+                  {TRIGGER_LABEL[summaryTask.origin ?? "manual"] ?? "手动"}
+                </span>
+              </span>
+            </>
+          ) : null}
           {summaryTask && taskElapsed !== null ? (
             <>
               <span className="mx-1 h-3 w-px bg-line" />

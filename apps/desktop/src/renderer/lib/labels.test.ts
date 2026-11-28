@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { AUTOFIX_BLOCK_REASON_LABEL, autofixBlockLabel } from "./labels.ts";
+import {
+  AUTOFIX_BLOCK_REASON_LABEL,
+  TRIGGER_LABEL,
+  autofixBlockLabel,
+} from "./labels.ts";
 
 describe("autofix block labels", () => {
   it("maps the known blocking reasons", () => {
@@ -15,5 +19,10 @@ describe("autofix block labels", () => {
   it("falls back to the raw reason for unknown values", () => {
     expect(autofixBlockLabel("something_new")).toBe("something_new");
     expect(autofixBlockLabel(null)).toBeNull();
+  });
+
+  it("labels how a task was triggered", () => {
+    expect(TRIGGER_LABEL.manual).toBe("手动");
+    expect(TRIGGER_LABEL.auto).toBe("自动");
   });
 });
