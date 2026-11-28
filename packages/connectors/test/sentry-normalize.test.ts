@@ -54,6 +54,22 @@ describe("sentry normalization", () => {
     expect(releaseFromEvent(null)).toBeNull();
   });
 
+  it("reads the release object Sentry returns for events", () => {
+    expect(
+      releaseFromEvent({
+        release: { version: "0b809aeb6500c9c1d20fc15b2e63ab7fbae7cbb2" },
+      }),
+    ).toBe("0b809aeb6500c9c1d20fc15b2e63ab7fbae7cbb2");
+  });
+
+  it("falls back to the release tag when there is no top-level release", () => {
+    expect(
+      releaseFromEvent({
+        tags: [{ key: "release", value: "0b809aeb6500" }],
+      }),
+    ).toBe("0b809aeb6500");
+  });
+
   it("maps Sentry levels to severities", () => {
     expect(normalizeSentryIssue({ id: "1", level: "fatal" }).severity).toBe("critical");
     expect(normalizeSentryIssue({ id: "2", level: "error" }).severity).toBe("high");

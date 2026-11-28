@@ -55,8 +55,13 @@ describe("blockExpired", () => {
     expect(blockExpired("release_forbidden", now - 10 * 60_000, now)).toBe(false);
   });
 
-  it("never expires permanent reasons", () => {
-    expect(blockExpired("release_missing", 0, 10 ** 12)).toBe(false);
+  it("retries release_missing after 30 minutes too", () => {
+    const now = 100 * 60_000;
+    expect(blockExpired("release_missing", now - 31 * 60_000, now)).toBe(true);
+    expect(blockExpired("release_missing", now - 5 * 60_000, now)).toBe(false);
+  });
+
+  it("never expires commit_missing", () => {
     expect(blockExpired("commit_missing", 0, 10 ** 12)).toBe(false);
     expect(blockExpired(null, 0, 10 ** 12)).toBe(false);
   });

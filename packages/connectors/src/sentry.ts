@@ -193,10 +193,28 @@ export function normalizeSentryIssue(raw: unknown): NormalizedIssue {
   };
 }
 
-/** latest event 顶层的 release 字段；没有 release 时返回 null。 */
+/**
+ * latest event 的 release。
+ * Sentry 事件接口返回的是对象（{ version, lastCommit... }），旧版/其他序列化可能是字符串；
+ * 都没有时退回 tags 里的 release。
+ */
 export function releaseFromEvent(event: unknown): string | null {
-  const release = (event as Record<string, any> | null)?.release;
-  return typeof release === "string" && release.trim().length > 0 ? release : null;
+  const ev = event as Record<string, any> | null;
+  if (!ev) return null;
+
+  const release = ev.release;
+  if (typeof release === "string" && release.trim().length > 0) return release;
+  if (release && typeof release === "object") {
+    const version = release.version ?? release.shortVersion;
+    if (typeof version === "string" && version.trim().length > 0) return version;
+  }
+
+  const tag = Array.isArray(ev.tags)
+    ? ev.tags.find((item: any) => item?.key === "release")
+    : null;
+  return typeof tag?.value === "string" && tag.value.trim().length > 0
+    ? tag.value
+    : null;
 }
 
 /** 传输层由调用方注入，便于测试与替换（REST / 代理 / mock） */

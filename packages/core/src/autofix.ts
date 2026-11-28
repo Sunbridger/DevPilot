@@ -27,6 +27,7 @@ export function meetsConfidence(
 
 /** 只有权限类阻断会随时间自动恢复；基线缺失需要上游数据变化。 */
 export const BLOCK_RETRY_MS: Record<string, number> = {
+  release_missing: 30 * 60_000,
   release_forbidden: 30 * 60_000,
 };
 
