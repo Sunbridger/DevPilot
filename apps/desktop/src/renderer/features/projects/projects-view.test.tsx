@@ -83,14 +83,34 @@ describe("ProjectPanel autofix section", () => {
     return document.querySelectorAll<HTMLElement>('[role="switch"]')[index]!;
   }
 
+  function autofixSwitch(): HTMLElement {
+    const section = screen.getByText("自动修复").closest("section")!;
+    return section.querySelector<HTMLElement>('[role="switch"]')!;
+  }
+
+  it("hides the autofix options until autofix is enabled", () => {
+    renderPanel();
+    expect(screen.queryByText("执行前需要人工审批")).toBeNull();
+    expect(screen.queryByLabelText(/每日预算/)).toBeNull();
+
+    fireEvent.click(autofixSwitch());
+
+    expect(screen.getByText("执行前需要人工审批")).toBeTruthy();
+    expect(screen.getByLabelText(/每日预算/)).toBeTruthy();
+  });
+
   it("locks worktree mode once autofix is enabled", () => {
     renderPanel();
-    expect(isDisabled(switchAt(3))).toBe(false);
+    const worktree = screen
+      .getByText("启用 Worktree")
+      .closest("div.flex.items-center")!
+      .querySelector<HTMLElement>('[role="switch"]')!;
+    expect(isDisabled(worktree)).toBe(false);
 
-    toggle(4);
+    fireEvent.click(autofixSwitch());
 
     expect(screen.getByText(/自动修复强制使用独立 worktree/)).toBeTruthy();
-    expect(isDisabled(switchAt(3))).toBe(true);
+    expect(isDisabled(worktree)).toBe(true);
   });
 
   it("reveals the confidence threshold only when approval is off", async () => {

@@ -739,6 +739,7 @@ export function ProjectPanel({
           />
         }
       >
+        {autoFix ? (
         <div className="flex flex-col gap-3">
           <PermissionRow
             title="执行前需要人工审批"
@@ -798,16 +799,15 @@ export function ProjectPanel({
               />
             </Field>
           </div>
-          {autoFix ? (
-            <p className="text-micro text-ink-3">
-              今日已用 ¥{(project?.autoFixSpentTodayCny ?? 0).toFixed(2)}
-              {autoFixDailyBudgetCny > 0
-                ? ` / ¥${autoFixDailyBudgetCny.toFixed(2)}`
-                : " · 不限"}{" "}
-              · 队列 {project?.autoFixQueued ?? 0} 个
-            </p>
-          ) : null}
+          <p className="text-micro text-ink-3">
+            今日已用 ¥{(project?.autoFixSpentTodayCny ?? 0).toFixed(2)}
+            {autoFixDailyBudgetCny > 0
+              ? ` / ¥${autoFixDailyBudgetCny.toFixed(2)}`
+              : " · 不限"}{" "}
+            · 队列 {project?.autoFixQueued ?? 0} 个
+          </p>
         </div>
+        ) : null}
       </PanelSection>
 
       {project ? (
