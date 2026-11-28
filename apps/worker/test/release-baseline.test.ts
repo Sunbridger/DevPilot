@@ -4,14 +4,17 @@ import { createReleaseResolver } from "../src/release-baseline.ts";
 const MIN = 60_000;
 
 function setup(overrides: {
-  fetchRelease?: (version: string) => Promise<{ commit: string | null } | { missing: true }>;
+  fetchRelease?: (
+    projectId: string,
+    version: string,
+  ) => Promise<{ commit: string | null } | { missing: true }>;
   resolveCommit?: (repo: string, rev: string) => Promise<string | null>;
   fetchCommit?: (repo: string, sha: string) => Promise<boolean>;
 } = {}) {
   const calls = { fetchRelease: [] as string[], fetchCommit: [] as string[] };
   const fetchRelease = vi.fn(
     overrides.fetchRelease ??
-      (async (version: string) => {
+      (async (_projectId: string, version: string) => {
         calls.fetchRelease.push(version);
         return { commit: "abc1234" };
       }),

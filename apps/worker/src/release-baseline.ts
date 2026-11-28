@@ -14,7 +14,9 @@ export interface ReleaseResolver {
 }
 
 export interface ReleaseResolverDeps {
+  /** 需要 projectId 才能选中该项目自己的 Sentry 连接器与 token */
   fetchRelease(
+    projectId: string,
     version: string,
   ): Promise<{ commit: string | null } | { missing: true }>;
   resolveCommit(repoPath: string, rev: string): Promise<string | null>;
@@ -61,7 +63,7 @@ export function createReleaseResolver(
 
       let release: { commit: string | null } | { missing: true };
       try {
-        release = await deps.fetchRelease(version);
+        release = await deps.fetchRelease(projectId, version);
       } catch (err) {
         const status = (err as { status?: number }).status;
         return store({

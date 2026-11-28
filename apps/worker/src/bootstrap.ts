@@ -9,6 +9,7 @@ import {
   fingerprintFromEvent,
   nextDelay,
   normalizeSentryIssue,
+  releaseFromEvent,
   stackFromEvent,
 } from "@devpilot/connectors";
 import { createTaskManager } from "@devpilot/core";
@@ -30,18 +31,23 @@ import {
   checkProjectHealth,
   collectPatch,
   createWorktree,
+  fetchCommit,
   gitExec,
   inspectWorktree,
   registerProject,
   removeWorktree,
+  resolveCommit,
 } from "@devpilot/git";
 import {
   SentryConfigSchema,
   deepSeekCostFromEvents,
   encodeRpc,
-  stageOf,
 } from "@devpilot/shared";
 import type { SentryConfig, TaskEvent, TaskNotification } from "@devpilot/shared";
+import { runAutofixSweep } from "./autofix.ts";
+import { mapIssue } from "./issue-queries.ts";
+import { listProjects as listProjectRows, updateProject } from "./projects-rpc.ts";
+import { createReleaseResolver } from "./release-baseline.ts";
 import { createRpcServer } from "./rpc.ts";
 
 const SDK_VERSION = "0.3.332";
@@ -398,11 +404,101 @@ const manager = createTaskManager({
   heartbeatMs: 15_000,
 });
 
+function todayKey(now = Date.now()): string {
+  const date = new Date(now);
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+function sentryClientForProject(projectId: string): SentryHttpClient | null {
+  const record = connectorRepo.getByProject(projectId, "sentry");
+  if (!record) return null;
+  try {
+    return makeSentryClient(readSentryConfig(record.config));
+  } catch {
+    return null;
+  }
+}
+
+const releaseResolver = createReleaseResolver({
+  fetchRelease: async (projectId, version) => {
+    const client = sentryClientForProject(projectId);
+    if (!client) throw Object.assign(new Error("NO_DATASOURCE"), { status: 404 });
+    return client.fetchRelease(version);
+  },
+  resolveCommit,
+  fetchCommit,
+  now: () => Date.now(),
+});
+
+async function latestReleaseForIssue(issueId: string): Promise<string | null> {
+  try {
+    const row = handle.sqlite
+      .prepare("SELECT connector_id, external_id FROM issues WHERE id = ?")
+      .get(issueId) as
+      | { connector_id: string; external_id: string }
+      | undefined;
+    if (!row) return null;
+    const record = connectorRepo
+      .list()
+      .find((candidate) => candidate.id === row.connector_id);
+    if (!record) return null;
+    const client = makeSentryClient(readSentryConfig(record.config));
+    const event = await client.fetchLatestEvent(row.external_id);
+    return releaseFromEvent(event);
+  } catch {
+    return null;
+  }
+}
+
+function notifyAutofixBlocked(
+  projectId: string,
+  count: number,
+  reasons: Record<string, number>,
+): void {
+  emit({ type: "autofix_blocked", projectId, count, reasons });
+
+  const key = `autofix_blocked_notified.${projectId}`;
+  const today = todayKey();
+  if (getSetting(handle, key) === today) return;
+  setSetting(handle, key, today);
+
+  const row = handle.sqlite
+    .prepare("SELECT name FROM projects WHERE id = ?")
+    .get(projectId) as { name: string } | undefined;
+  emit({
+    type: "task_notification",
+    notification: {
+      kind: "autofix_blocked",
+      taskId: "",
+      issueId: "",
+      issueTitle: `${row?.name ?? "项目"}：${count} 个问题未自动修复`,
+      projectId,
+    },
+  });
+}
+
 let busy = false;
 async function tick(): Promise<void> {
   if (busy) return;
   busy = true;
   try {
+    try {
+      await runAutofixSweep({
+        db: handle,
+        issues: issueRepo,
+        tasks,
+        logs,
+        resolver: releaseResolver,
+        latestRelease: latestReleaseForIssue,
+        enqueue: async (input) =>
+          (await manager.enqueue({ ...input, origin: "auto" })).id,
+        notifyBlocked: notifyAutofixBlocked,
+        now: () => Date.now(),
+      });
+    } catch (err) {
+      process.stderr.write(`AUTOFIX_SWEEP_FAILED ${String(err)}\n`);
+    }
+
     const rows = handle.sqlite
       .prepare(
         `SELECT id FROM agent_tasks
@@ -431,6 +527,7 @@ const issueQuery = `
   SELECT i.id, i.issue_number, i.title, i.description_md, i.severity,
          i.source_status, i.local_status, i.source_url, i.stack_trace,
          i.source_project_slug,
+         i.release_version, i.release_commit, i.autofix_blocked,
          i.first_seen_at, i.last_seen_at,
          i.created_at, i.updated_at,
          c.type AS source,
@@ -455,45 +552,6 @@ const issueQuery = `
     )
 `;
 
-function mapIssue(row: IssueRow) {
-  const taskStatus = (row.task_status as TaskStatus | null) ?? null;
-  return {
-    id: String(row.id),
-    identifier: `DEV-${row.issue_number ?? 0}`,
-    number: row.issue_number ? Number(row.issue_number) : 0,
-    title: String(row.title),
-    descriptionMd: String(row.description_md ?? ""),
-    severity: String(row.severity),
-    source: String(row.source),
-    sourceStatus: String(row.source_status),
-    status: String(row.local_status),
-    sourceUrl: row.source_url ? String(row.source_url) : null,
-    stackTrace: row.stack_trace ? String(row.stack_trace) : null,
-    sourceProjectSlug: row.source_project_slug
-      ? String(row.source_project_slug)
-      : null,
-    projectId: row.project_id ? String(row.project_id) : null,
-    projectName: row.project_name ? String(row.project_name) : null,
-    stage: stageOf(taskStatus),
-    taskId: row.task_id ? String(row.task_id) : null,
-    taskStatus,
-    taskStep: row.task_step ? String(row.task_step) : null,
-    attempt: row.task_attempt ? Number(row.task_attempt) : 0,
-    costUsd: row.task_cost ? Number(row.task_cost) : 0,
-    cancelRequested: Boolean(row.cancel_requested_at),
-    latestTaskId: row.latest_task_id ? String(row.latest_task_id) : null,
-    latestTaskStatus: row.latest_task_status
-      ? (String(row.latest_task_status) as TaskStatus)
-      : null,
-    firstSeenAt: Number(row.first_seen_at),
-    lastSeenAt: Number(row.last_seen_at),
-    createdAt: Number(row.created_at),
-    updatedAt: Math.max(
-      Number(row.updated_at),
-      row.task_updated_at ? Number(row.task_updated_at) : 0,
-    ),
-  };
-}
 
 function listIssues(args: {
   projectId?: string;
@@ -566,6 +624,8 @@ function taskSummary(row: Record<string, unknown>) {
     step: row.step ? String(row.step) : null,
     attempt: Number(row.attempt ?? 0),
     maxAttempts: Number(row.max_attempts ?? 2),
+    origin: row.origin ? String(row.origin) : "manual",
+    baseCommit: row.base_commit ? String(row.base_commit) : null,
     costUsd: Number(row.cost_usd ?? 0),
     errorCode: row.error_code ? String(row.error_code) : null,
     errorMessage: row.error_message ? String(row.error_message) : null,
@@ -758,42 +818,7 @@ function getTask(taskId: string) {
 }
 
 function listProjects() {
-  const rows = handle.sqlite
-    .prepare(
-      `SELECT p.id, p.name, p.path, p.default_branch, p.enabled, p.commands,
-              p.allow_bash, p.allow_network, p.use_worktree,
-              c.enabled AS ds_enabled, c.last_synced_at AS ds_last_synced_at,
-              c.last_error AS ds_last_error, c.last_warning AS ds_last_warning
-         FROM projects p
-         LEFT JOIN connectors c ON c.project_id = p.id AND c.type = 'sentry'
-         ORDER BY p.name`,
-    )
-    .all() as Array<Record<string, unknown>>;
-  return rows.map((row) => ({
-    id: String(row.id),
-    name: String(row.name),
-    path: String(row.path),
-    defaultBranch: String(row.default_branch),
-    enabled: Boolean(row.enabled),
-    commands: row.commands ? String(row.commands) : "{}",
-    allowBash: Boolean(row.allow_bash),
-    allowNetwork: Boolean(row.allow_network),
-    useWorktree: Boolean(row.use_worktree),
-    dataSource:
-      row.ds_enabled === null || row.ds_enabled === undefined
-        ? null
-        : {
-            enabled: Boolean(row.ds_enabled),
-            lastSyncedAt: row.ds_last_synced_at
-              ? Number(row.ds_last_synced_at)
-              : null,
-            lastError: row.ds_last_error ? String(row.ds_last_error) : null,
-            lastWarning: row.ds_last_warning
-              ? String(row.ds_last_warning)
-              : null,
-          },
-    demo: String(row.id) === "p1" && String(row.path).endsWith("demo-repo"),
-  }));
+  return listProjectRows(handle);
 }
 
 function issueStats() {
@@ -1399,6 +1424,8 @@ async function updateDataSource(args: {
   for (const row of adoptLegacyIssues(record.id, resolved.projectSlug)) {
     await bindingRepo.bind(row.id, args.projectId, "auto");
   }
+  // token / 组织变化可能解除此前的 401/403 阻断
+  issueRepo.clearBlockedForProject(args.projectId);
   return dataSourceView(record);
 }
 
@@ -1664,6 +1691,12 @@ const server = createRpcServer(
         allowBash,
         allowNetwork,
         useWorktree,
+        autoFix,
+        autoFixRequireApproval,
+        autoFixMinConfidence,
+        autoFixMinSeverity,
+        autoFixMaxQueued,
+        autoFixDailyBudgetCny,
       } = args as {
         name: string;
         path: string;
@@ -1672,8 +1705,14 @@ const server = createRpcServer(
         allowBash?: boolean;
         allowNetwork?: boolean;
         useWorktree?: boolean;
+        autoFix?: boolean;
+        autoFixRequireApproval?: boolean;
+        autoFixMinConfidence?: string;
+        autoFixMinSeverity?: string;
+        autoFixMaxQueued?: number;
+        autoFixDailyBudgetCny?: number;
       };
-      await registerProject(
+      const project = await registerProject(
         {
           name,
           path,
@@ -1684,10 +1723,21 @@ const server = createRpcServer(
           useWorktree,
         },
         {
-          store: { insert: async (project) => projectRepo.insert(project) },
+          store: { insert: async (row) => projectRepo.insert(row) },
           reservedDir: worktreeRoot,
         },
       );
+      updateProject(handle, {
+        id: project.id,
+        autoFix,
+        autoFixRequireApproval,
+        autoFixMinConfidence,
+        autoFixMinSeverity,
+        autoFixMaxQueued,
+        autoFixDailyBudgetCny,
+        useWorktree,
+      });
+      if (autoFix) issueRepo.clearBlockedForProject(project.id);
       return listProjects();
     },
     "projects.update": async (args) => {
@@ -1700,6 +1750,12 @@ const server = createRpcServer(
         allowBash,
         allowNetwork,
         useWorktree,
+        autoFix,
+        autoFixRequireApproval,
+        autoFixMinConfidence,
+        autoFixMinSeverity,
+        autoFixMaxQueued,
+        autoFixDailyBudgetCny,
       } = args as {
         id: string;
         name?: string;
@@ -1709,31 +1765,30 @@ const server = createRpcServer(
         allowBash?: boolean;
         allowNetwork?: boolean;
         useWorktree?: boolean;
+        autoFix?: boolean;
+        autoFixRequireApproval?: boolean;
+        autoFixMinConfidence?: string;
+        autoFixMinSeverity?: string;
+        autoFixMaxQueued?: number;
+        autoFixDailyBudgetCny?: number;
       };
-      handle.sqlite
-        .prepare(
-          `UPDATE projects
-              SET name = COALESCE(?, name),
-                  default_branch = COALESCE(?, default_branch),
-                  enabled = COALESCE(?, enabled),
-                  commands = COALESCE(?, commands),
-                  allow_bash = COALESCE(?, allow_bash),
-                  allow_network = COALESCE(?, allow_network),
-                  use_worktree = COALESCE(?, use_worktree),
-                  updated_at = ?
-            WHERE id = ?`,
-        )
-        .run(
-          name ?? null,
-          defaultBranch ?? null,
-          enabled === undefined ? null : enabled ? 1 : 0,
-          commands === undefined ? null : JSON.stringify(commands),
-          allowBash === undefined ? null : allowBash ? 1 : 0,
-          allowNetwork === undefined ? null : allowNetwork ? 1 : 0,
-          useWorktree === undefined ? null : useWorktree ? 1 : 0,
-          Date.now(),
-          id,
-        );
+      updateProject(handle, {
+        id,
+        name,
+        defaultBranch,
+        enabled,
+        commands,
+        allowBash,
+        allowNetwork,
+        useWorktree,
+        autoFix,
+        autoFixRequireApproval,
+        autoFixMinConfidence,
+        autoFixMinSeverity,
+        autoFixMaxQueued,
+        autoFixDailyBudgetCny,
+      });
+      if (autoFix === true) issueRepo.clearBlockedForProject(id);
       return listProjects();
     },
     "projects.delete": async (args) =>
