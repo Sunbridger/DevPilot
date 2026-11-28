@@ -12,6 +12,20 @@ export type {
   SourceStatus,
   StackFrame,
 } from "./issue.ts";
+export {
+  CONFIDENCE_RANK,
+  SEVERITY_RANK,
+  autofixDecision,
+  meetsConfidence,
+  severityMeets,
+} from "./autofix.ts";
+export type {
+  AutofixContext,
+  AutofixDecision,
+  AutofixIssueRow,
+  AutofixProjectRow,
+  AutofixSkipReason,
+} from "./autofix.ts";
 export { createTaskManager } from "./task-manager.ts";
 export type {
   AgentPort,
