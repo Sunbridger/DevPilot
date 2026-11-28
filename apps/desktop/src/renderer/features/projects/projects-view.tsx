@@ -13,7 +13,7 @@ import { useDataSource, useProjects } from "../../lib/queries.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { timeAgo } from "../../lib/format.ts";
-import type { DataSourceTestResult, Project } from "../../lib/types.ts";
+import type { DataSourceTestResult, Project, Severity } from "../../lib/types.ts";
 import {
   joinCommand,
   parseProjectCommands,
@@ -24,7 +24,7 @@ import { Button } from "../../components/ui/button.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Switch } from "../../components/ui/switch.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
-import { Field, Input } from "../../components/ui/field.tsx";
+import { Field, Input, Select } from "../../components/ui/field.tsx";
 import { Dropdown } from "../../components/ui/dropdown.tsx";
 import { Menu, MenuItem } from "../../components/ui/menu.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
@@ -324,11 +324,13 @@ function PermissionRow({
   description,
   checked,
   onCheckedChange,
+  disabled,
 }: {
   title: string;
   description: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex items-center justify-between gap-6 border-t border-line-soft py-2.5 first:border-t-0">
@@ -336,12 +338,16 @@ function PermissionRow({
         <p className="text-caption text-ink">{title}</p>
         <p className="mt-0.5 text-caption text-ink-3">{description}</p>
       </div>
-      <Switch checked={checked} onCheckedChange={onCheckedChange} />
+      <Switch
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+        disabled={disabled}
+      />
     </div>
   );
 }
 
-function ProjectPanel({
+export function ProjectPanel({
   project,
   creating,
   onToggle,
@@ -366,6 +372,14 @@ function ProjectPanel({
   const [allowBash, setAllowBash] = useState(true);
   const [allowNetwork, setAllowNetwork] = useState(true);
   const [useWorktree, setUseWorktree] = useState(false);
+  const [autoFix, setAutoFix] = useState(false);
+  const [autoFixRequireApproval, setAutoFixRequireApproval] = useState(true);
+  const [autoFixMinConfidence, setAutoFixMinConfidence] = useState<
+    "low" | "medium" | "high"
+  >("medium");
+  const [autoFixMinSeverity, setAutoFixMinSeverity] = useState<Severity>("high");
+  const [autoFixMaxQueued, setAutoFixMaxQueued] = useState(1);
+  const [autoFixDailyBudgetCny, setAutoFixDailyBudgetCny] = useState(20);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
   const queryClient = useQueryClient();
@@ -398,6 +412,12 @@ function ProjectPanel({
     setAllowBash(project?.allowBash ?? true);
     setAllowNetwork(project?.allowNetwork ?? true);
     setUseWorktree(project?.useWorktree ?? false);
+    setAutoFix(project?.autoFix ?? false);
+    setAutoFixRequireApproval(project?.autoFixRequireApproval ?? true);
+    setAutoFixMinConfidence(project?.autoFixMinConfidence ?? "medium");
+    setAutoFixMinSeverity(project?.autoFixMinSeverity ?? "high");
+    setAutoFixMaxQueued(project?.autoFixMaxQueued ?? 1);
+    setAutoFixDailyBudgetCny(project?.autoFixDailyBudgetCny ?? 20);
   }, [project?.id]);
 
   const hasDataSource = Boolean(dataSource);
@@ -509,7 +529,13 @@ function ProjectPanel({
           commands,
           allowBash,
           allowNetwork,
-          useWorktree,
+          useWorktree: autoFix ? true : useWorktree,
+          autoFix,
+          autoFixRequireApproval,
+          autoFixMinConfidence,
+          autoFixMinSeverity,
+          autoFixMaxQueued: Math.max(1, autoFixMaxQueued),
+          autoFixDailyBudgetCny: Math.max(0, autoFixDailyBudgetCny),
         });
         if (dsEnabled || dataSource) {
           if (dsEnabled && (!dsOrgSlug.trim() || !dsProjectSlug.trim())) {
@@ -531,7 +557,13 @@ function ProjectPanel({
           commands,
           allowBash,
           allowNetwork,
-          useWorktree,
+          useWorktree: autoFix ? true : useWorktree,
+          autoFix,
+          autoFixRequireApproval,
+          autoFixMinConfidence,
+          autoFixMinSeverity,
+          autoFixMaxQueued: Math.max(1, autoFixMaxQueued),
+          autoFixDailyBudgetCny: Math.max(0, autoFixDailyBudgetCny),
         });
         const created =
           updated.find((item) => item.path === path.trim()) ?? null;
@@ -682,10 +714,99 @@ function ProjectPanel({
           />
           <PermissionRow
             title="启用 Worktree"
-            description="关闭时 Agent 直接修改项目工作区；开启后每个任务使用独立 worktree"
-            checked={useWorktree}
+            description={
+              autoFix
+                ? "自动修复强制使用独立 worktree，避免污染项目工作区"
+                : "关闭时 Agent 直接修改项目工作区；开启后每个任务使用独立 worktree"
+            }
+            checked={autoFix ? true : useWorktree}
             onCheckedChange={setUseWorktree}
+            disabled={autoFix}
           />
+        </div>
+      </PanelSection>
+
+      <PanelSection
+        title="自动修复"
+        description="同步到的新问题自动进入修复流程"
+        action={
+          <Switch
+            checked={autoFix}
+            onCheckedChange={(checked) => {
+              setAutoFix(checked);
+              if (checked) setUseWorktree(true);
+            }}
+          />
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <PermissionRow
+            title="执行前需要人工审批"
+            description="关闭后方案自动批准；置信度不足仍会转人工"
+            checked={autoFixRequireApproval}
+            onCheckedChange={setAutoFixRequireApproval}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            {!autoFixRequireApproval ? (
+              <Field label="最低置信度" hint="低于该值转人工">
+                <Select
+                  value={autoFixMinConfidence}
+                  onChange={(event) =>
+                    setAutoFixMinConfidence(
+                      event.target.value as "low" | "medium" | "high",
+                    )
+                  }
+                >
+                  <option value="low">低</option>
+                  <option value="medium">中</option>
+                  <option value="high">高</option>
+                </Select>
+              </Field>
+            ) : null}
+            <Field label="最低严重度">
+              <Select
+                value={autoFixMinSeverity}
+                onChange={(event) =>
+                  setAutoFixMinSeverity(event.target.value as Severity)
+                }
+              >
+                <option value="critical">严重</option>
+                <option value="high">高</option>
+                <option value="medium">中</option>
+                <option value="low">低</option>
+              </Select>
+            </Field>
+            <Field label="队列上限" hint="最多排队中的自动任务数">
+              <Input
+                type="number"
+                min={1}
+                max={20}
+                value={autoFixMaxQueued}
+                onChange={(event) =>
+                  setAutoFixMaxQueued(Number(event.target.value) || 1)
+                }
+              />
+            </Field>
+            <Field label="每日预算（元）" hint="0 表示不限制">
+              <Input
+                type="number"
+                min={0}
+                value={autoFixDailyBudgetCny}
+                onChange={(event) =>
+                  setAutoFixDailyBudgetCny(Number(event.target.value) || 0)
+                }
+              />
+            </Field>
+          </div>
+          {autoFix ? (
+            <p className="text-micro text-ink-3">
+              今日已用 ¥{(project?.autoFixSpentTodayCny ?? 0).toFixed(2)}
+              {autoFixDailyBudgetCny > 0
+                ? ` / ¥${autoFixDailyBudgetCny.toFixed(2)}`
+                : " · 不限"}{" "}
+              · 队列 {project?.autoFixQueued ?? 0} 个
+            </p>
+          ) : null}
         </div>
       </PanelSection>
 
