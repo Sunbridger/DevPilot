@@ -222,6 +222,33 @@ describe("issue ingest", () => {
     expect(row.release_version).toBe("v1");
   });
 
+  it("clears an autofix block when the release version changes", async () => {
+    const { sqlite, handle } = seededDb();
+    const repo = new IssueRepo(handle);
+
+    await repo.ingest(
+      { connectorId: "c1", issues: [issue({ releaseVersion: "v1" }) as never] },
+      NOW,
+    );
+    sqlite
+      .prepare(
+        "UPDATE issues SET autofix_blocked = 'commit_missing', autofix_blocked_at = ? WHERE external_id = 'e1'",
+      )
+      .run(NOW);
+
+    await repo.ingest(
+      { connectorId: "c1", issues: [issue({ releaseVersion: "v2" }) as never] },
+      NOW + 1,
+    );
+
+    const row = sqlite
+      .prepare(
+        "SELECT autofix_blocked FROM issues WHERE external_id = 'e1'",
+      )
+      .get() as { autofix_blocked: string | null };
+    expect(row.autofix_blocked).toBeNull();
+  });
+
   it("rolls back issues and cursor together when a row fails", async () => {
     const { sqlite, handle } = seededDb();
     const repo = new IssueRepo(handle);

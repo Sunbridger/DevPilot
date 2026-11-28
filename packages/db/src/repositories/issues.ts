@@ -51,6 +51,18 @@ export class IssueRepo {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(connector_id, external_id) DO UPDATE SET
         release_version  = COALESCE(excluded.release_version, issues.release_version),
+        autofix_blocked  = CASE
+                             WHEN excluded.release_version IS NOT NULL
+                               AND excluded.release_version IS NOT issues.release_version
+                             THEN NULL
+                             ELSE issues.autofix_blocked
+                           END,
+        autofix_blocked_at = CASE
+                             WHEN excluded.release_version IS NOT NULL
+                               AND excluded.release_version IS NOT issues.release_version
+                             THEN NULL
+                             ELSE issues.autofix_blocked_at
+                           END,
         fingerprint      = COALESCE(excluded.fingerprint, issues.fingerprint),
         source_status    = excluded.source_status,
         raw              = excluded.raw,
