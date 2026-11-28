@@ -27,13 +27,19 @@ import {
 } from "@devpilot/db";
 import type { ConnectorRecord, DbHandle } from "@devpilot/db";
 import {
+  branchExists,
   captureWorktreeTree,
   checkProjectHealth,
   collectPatch,
   createWorktree,
+  currentBranch,
+  deleteBranch,
   fetchCommit,
   gitExec,
   inspectWorktree,
+  isDirty,
+  listBranches,
+  mergeBranch,
   registerProject,
   removeWorktree,
   resolveCommit,
@@ -50,6 +56,8 @@ import { mapIssue } from "./issue-queries.ts";
 import { listProjects as listProjectRows, updateProject } from "./projects-rpc.ts";
 import { createReleaseResolver } from "./release-baseline.ts";
 import { createRpcServer } from "./rpc.ts";
+import { getMergeTargets, mergeTask } from "./task-merge.ts";
+import type { TaskMergeDeps } from "./task-merge.ts";
 
 const SDK_VERSION = "0.3.332";
 const dbPath =
@@ -1674,6 +1682,61 @@ async function removeIssue(issueId: string) {
   return { deleted: true };
 }
 
+const mergeDeps: TaskMergeDeps = {
+  getTask: (id) => {
+    const row = handle.sqlite
+      .prepare(
+        `SELECT id, issue_id, project_id, status, origin,
+                merged_at, merge_commit, merged_branch
+           FROM agent_tasks WHERE id = ?`,
+      )
+      .get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      issueId: String(row.issue_id),
+      projectId: String(row.project_id),
+      status: String(row.status),
+      origin: String(row.origin ?? "manual"),
+      mergedAt: row.merged_at === null || row.merged_at === undefined ? null : Number(row.merged_at),
+      mergeCommit: row.merge_commit ? String(row.merge_commit) : null,
+      mergedBranch: row.merged_branch ? String(row.merged_branch) : null,
+    };
+  },
+  getProject: (id) => {
+    const row = handle.sqlite
+      .prepare("SELECT path, use_worktree, default_branch FROM projects WHERE id = ?")
+      .get(id) as
+      | { path: string; use_worktree: number; default_branch: string }
+      | undefined;
+    return row
+      ? {
+          path: row.path,
+          useWorktree: Boolean(row.use_worktree),
+          defaultBranch: row.default_branch,
+        }
+      : null;
+  },
+  git: {
+    listBranches,
+    currentBranch,
+    isDirty,
+    branchExists,
+    mergeBranch,
+    deleteBranch,
+  },
+  setMerge: (id, input) => tasks.setMerge(id, input),
+  cleanupWorktree: async (taskId) => {
+    const path = join(worktreeRoot, taskId);
+    if (existsSync(path)) await removeWorktree(path);
+  },
+  worktreeRoot,
+  now: () => Date.now(),
+  log: async (taskId, payload) => {
+    await logging.append(taskId, "merge", payload, Date.now());
+  },
+};
+
 const server = createRpcServer(
   {
     ping: async () => ({ pong: true }),
@@ -1874,6 +1937,26 @@ const server = createRpcServer(
         path: row.use_worktree ? join(worktreeRoot, taskId) : row.path,
         useWorktree: Boolean(row.use_worktree),
       };
+    },
+    "tasks.mergeTargets": async (args) =>
+      getMergeTargets(mergeDeps, (args as { taskId: string }).taskId),
+    "tasks.merge": async (args) => {
+      const input = args as {
+        taskId: string;
+        targetBranch: string;
+        removeWorktree: boolean;
+      };
+      const result = await mergeTask(mergeDeps, input);
+      const row = mergeDeps.getTask(input.taskId);
+      if (row) {
+        emit({
+          type: "task_changed",
+          taskId: row.id,
+          issueId: row.issueId,
+          status: "COMPLETED",
+        });
+      }
+      return result;
     },
     "tasks.cancel": async (args) => {
       const result = await manager.cancel((args as { taskId: string }).taskId);
