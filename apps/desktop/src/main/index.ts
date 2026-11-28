@@ -142,15 +142,22 @@ if (selfTest) {
           : "notify.failed";
     if (settings[key] === "false") return;
 
-    notify(
-      notification.kind,
+    const title =
       notification.kind === "plan_review"
         ? "方案待审批"
         : notification.kind === "completed"
           ? "修复完成"
-          : "修复失败",
+          : notification.kind === "autofix_blocked"
+            ? "自动修复未启动"
+            : "修复失败";
+
+    notify(
+      notification.kind,
+      title,
       notification.issueTitle,
-      () => openIssue(notification.issueId),
+      notification.issueId
+        ? () => openIssue(notification.issueId)
+        : undefined,
     );
   }
 

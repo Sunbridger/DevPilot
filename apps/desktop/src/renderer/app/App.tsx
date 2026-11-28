@@ -66,19 +66,25 @@ function Shell() {
           const options = {
             id: `notification:${notification.kind}:${notification.taskId}`,
             description: notification.issueTitle,
-            action: {
-              label: "打开",
-              onClick: () =>
-                navActions.navigate({
-                  kind: "issue",
-                  id: notification.issueId,
-                }),
-            },
+            ...(notification.issueId
+              ? {
+                  action: {
+                    label: "打开",
+                    onClick: () =>
+                      navActions.navigate({
+                        kind: "issue",
+                        id: notification.issueId,
+                      }),
+                  },
+                }
+              : {}),
           };
           if (notification.kind === "plan_review") {
             toast.info("方案待审批", options);
           } else if (notification.kind === "completed") {
             toast.success("修复完成", options);
+          } else if (notification.kind === "autofix_blocked") {
+            toast.warning("自动修复未启动", options);
           } else {
             toast.error("修复失败", options);
           }
@@ -90,6 +96,12 @@ function Shell() {
         void client.invalidateQueries({ queryKey: ["stats"] });
         void client.invalidateQueries({ queryKey: ["projects"] });
         void client.invalidateQueries({ queryKey: ["data-source"] });
+        return;
+      }
+      if (event.type === "autofix_blocked") {
+        void client.invalidateQueries({ queryKey: ["issues"] });
+        void client.invalidateQueries({ queryKey: ["stats"] });
+        void client.invalidateQueries({ queryKey: ["projects"] });
       }
     });
     return off;

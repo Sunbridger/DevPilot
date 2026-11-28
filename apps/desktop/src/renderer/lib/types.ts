@@ -26,6 +26,9 @@ export interface IssueSummary {
   sourceUrl: string | null;
   stackTrace: string | null;
   sourceProjectSlug: string | null;
+  releaseVersion: string | null;
+  releaseCommit: string | null;
+  autofixBlocked: string | null;
   projectId: string | null;
   projectName: string | null;
   stage: IssueStage;
@@ -51,6 +54,8 @@ export interface TaskSummary {
   step: string | null;
   attempt: number;
   maxAttempts: number;
+  origin: "manual" | "auto";
+  baseCommit: string | null;
   costUsd: number;
   errorCode: string | null;
   errorMessage: string | null;
@@ -138,6 +143,15 @@ export interface Project {
   allowBash: boolean;
   allowNetwork: boolean;
   useWorktree: boolean;
+  autoFix: boolean;
+  autoFixRequireApproval: boolean;
+  autoFixMinConfidence: "low" | "medium" | "high";
+  autoFixMinSeverity: Severity;
+  autoFixMaxQueued: number;
+  autoFixDailyBudgetCny: number;
+  autoFixEnabledAt: number | null;
+  autoFixQueued: number;
+  autoFixSpentTodayCny: number;
   dataSource: ProjectDataSource | null;
   demo: boolean;
 }
@@ -216,10 +230,11 @@ export interface TaskEvent {
 }
 
 export interface TaskNotification {
-  kind: "plan_review" | "completed" | "failed";
+  kind: "plan_review" | "completed" | "failed" | "autofix_blocked";
   taskId: string;
   issueId: string;
   issueTitle: string;
+  projectId?: string;
 }
 
 export type WorkerEvent =
@@ -231,6 +246,12 @@ export type WorkerEvent =
       connectorId: string;
       inserted: number;
       updated: number;
+    }
+  | {
+      type: "autofix_blocked";
+      projectId: string;
+      count: number;
+      reasons: Record<string, number>;
     };
 
 export interface SentryConfigView {

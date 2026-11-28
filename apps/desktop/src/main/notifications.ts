@@ -4,7 +4,7 @@ import { createNotificationGate } from "./notification-gate.ts";
 const gate = createNotificationGate();
 
 export function notify(
-  kind: "plan_review" | "completed" | "failed",
+  kind: "plan_review" | "completed" | "failed" | "autofix_blocked",
   title: string,
   body: string,
   onClick?: () => void,

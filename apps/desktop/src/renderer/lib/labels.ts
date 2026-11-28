@@ -42,6 +42,18 @@ export const STEP_LABEL: Record<string, string> = {
   WRITE_REPORT: "写入报告",
 };
 
+/** 自动修复被跳过的原因；与 worker 的 autofix_blocked 值一一对应。 */
+export const AUTOFIX_BLOCK_REASON_LABEL: Record<string, string> = {
+  release_missing: "未取到 release",
+  release_forbidden: "无权限读取 release",
+  commit_missing: "本地缺少该 commit",
+};
+
+export function autofixBlockLabel(reason: string | null | undefined): string | null {
+  if (!reason) return null;
+  return AUTOFIX_BLOCK_REASON_LABEL[reason] ?? reason;
+}
+
 export const FLOW_STEPS: Array<{ key: string; label: string }> = [
   { key: "issue", label: "问题" },
   { key: "plan", label: "方案" },
