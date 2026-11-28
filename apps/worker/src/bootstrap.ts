@@ -1747,6 +1747,11 @@ const mergeDeps: TaskMergeDeps = {
     const path = join(worktreeRoot, taskId);
     return existsSync(path) ? isDirty(path) : false;
   },
+  commitWorktree: async (taskId) => {
+    const path = join(worktreeRoot, taskId);
+    if (!existsSync(path)) return null;
+    return commitAll(path, `devpilot: ${taskId.slice(0, 8)}`);
+  },
   worktreeRoot,
   now: () => Date.now(),
   log: async (taskId, payload) => {

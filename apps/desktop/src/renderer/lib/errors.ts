@@ -15,7 +15,7 @@ const MESSAGES: Array<[string, string]> = [
   ["BRANCH_MISSING", "任务分支或目标分支不存在，可能已被删除。"],
   ["SAME_BRANCH", "目标分支不能是任务自己的分支。"],
   ["DIRTY_TREE", "目标分支所在工作区有未提交改动，请先提交或 stash。"],
-  ["WORKTREE_DIRTY", "任务 worktree 里还有未提交的改动，请先重新完成任务。"],
+  ["WORKTREE_DIRTY", "任务 worktree 的改动无法提交，请检查后重试。"],
   ["TASK_NOT_FOUND", "任务不存在或已被删除。"],
   ["BRANCH_CHECKED_OUT", "目标分支正被另一个工作区占用。"],
   ["CONFLICT", "合并有冲突，已自动回滚；请手动解决后再试。"],

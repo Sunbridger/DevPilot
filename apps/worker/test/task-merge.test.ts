@@ -12,6 +12,7 @@ function setup(overrides: {
   cleanupThrows?: boolean;
   deleteThrows?: boolean;
   dirtyWorktree?: boolean;
+  commitThrows?: boolean;
 } = {}) {
   const task = {
     id: TASK_ID,
@@ -34,6 +35,7 @@ function setup(overrides: {
     merges: [] as Array<{ id: string; input: unknown }>,
     removed: [] as string[],
     deleted: [] as string[],
+    committed: [] as string[],
     logs: [] as unknown[],
   };
   const git = {
@@ -58,6 +60,11 @@ function setup(overrides: {
     git: git as never,
     setMerge: (id, input) => calls.merges.push({ id, input }),
     isWorktreeDirty: vi.fn(async () => Boolean(overrides.dirtyWorktree)),
+    commitWorktree: vi.fn(async () => {
+      if (overrides.commitThrows) throw new Error("cannot commit");
+      calls.committed.push(TASK_ID);
+      return "sha";
+    }),
     cleanupWorktree: async (id) => {
       if (overrides.cleanupThrows) throw new Error("cannot remove");
       calls.removed.push(id);
@@ -191,8 +198,19 @@ describe("mergeTask", () => {
     expect(calls.merges).toEqual([]);
   });
 
-  it("refuses to merge while the worktree has uncommitted changes", async () => {
-    const { deps, git } = setup({ dirtyWorktree: true });
+  it("commits leftover worktree changes before merging", async () => {
+    const { deps, calls } = setup({ dirtyWorktree: true });
+    const result = await mergeTask(deps, {
+      taskId: TASK_ID,
+      targetBranch: "main",
+      removeWorktree: true,
+    });
+    expect(result.commit).toBe("c0ffee");
+    expect(calls.committed).toEqual([TASK_ID]);
+  });
+
+  it("refuses to merge when leftover changes cannot be committed", async () => {
+    const { deps, git } = setup({ dirtyWorktree: true, commitThrows: true });
     await expect(
       mergeTask(deps, { taskId: TASK_ID, targetBranch: "main", removeWorktree: true }),
     ).rejects.toThrow("WORKTREE_DIRTY");

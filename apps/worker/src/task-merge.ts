@@ -42,8 +42,10 @@ export interface TaskMergeDeps {
     input: { commit: string; branch: string; at: number },
   ): void;
   cleanupWorktree(taskId: string): Promise<void>;
-  /** worktree 里还有未提交改动时拒绝合并，避免清理时丢改动 */
+  /** worktree 里是否还有未提交改动 */
   isWorktreeDirty(taskId: string): Promise<boolean>;
+  /** 合并前把遗留改动提交到任务分支，避免清理时丢改动 */
+  commitWorktree(taskId: string): Promise<string | null>;
   worktreeRoot: string;
   now(): number;
   log(taskId: string, payload: unknown): Promise<void>;
@@ -132,7 +134,13 @@ export async function mergeTask(
     const fresh = deps.getTask(args.taskId)!;
     if (fresh.mergedAt !== null) throw new Error("ALREADY_MERGED");
 
-    if (await deps.isWorktreeDirty(fresh.id)) throw new Error("WORKTREE_DIRTY");
+    if (await deps.isWorktreeDirty(fresh.id)) {
+      try {
+        await deps.commitWorktree(fresh.id);
+      } catch {
+        throw new Error("WORKTREE_DIRTY");
+      }
+    }
 
     const taskBranch = taskBranchOf(fresh.id);
     if (args.targetBranch === taskBranch) throw new Error("SAME_BRANCH");
