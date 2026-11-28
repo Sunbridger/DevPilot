@@ -5,6 +5,7 @@ import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { useProjectHealth, useProjects } from "../../lib/queries.ts";
 import { SOURCE_LABEL } from "../../lib/labels.ts";
+import { baselineLabel } from "../../lib/baseline.ts";
 import { cn } from "../../lib/utils.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { Card, CardBody, SectionTitle } from "../../components/ui/card.tsx";
@@ -100,10 +101,22 @@ export function PropertiesPanel({
             </div>
             <div className="flex items-center justify-between gap-2 text-caption">
               <span className="shrink-0 text-ink-3">基线</span>
-              <span className="min-w-0 truncate font-mono text-ink-2">
-                {current.baseCommit
-                  ? `release ${issue.releaseVersion ?? "?"} @${current.baseCommit.slice(0, 7)}`
-                  : "默认分支"}
+              <span
+                className="min-w-0 truncate font-mono text-ink-2"
+                title={
+                  useWorktree
+                    ? `${issue.releaseVersion ?? project?.defaultBranch ?? ""} ${current.baseCommit ?? ""}`.trim()
+                    : (health?.headCommit ?? "")
+                }
+              >
+                {baselineLabel({
+                  useWorktree,
+                  releaseVersion: issue.releaseVersion,
+                  baseCommit: current.baseCommit,
+                  defaultBranch: project?.defaultBranch ?? null,
+                  currentBranch: health?.currentBranch ?? null,
+                  headCommit: health?.headCommit ?? null,
+                })}
               </span>
             </div>
             <Button

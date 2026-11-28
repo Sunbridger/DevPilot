@@ -466,6 +466,16 @@ describe("task manager", () => {
     expect(calls.createWorktree[0]?.baseRef).toBe("abc1234");
   });
 
+  it("persists the resolved base commit for manual worktree tasks", async () => {
+    const { tm, tasks } = setup();
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.baseCommit).toBe("sha");
+  });
+
   it("auto-approves a confident autofix plan without a review notification", async () => {
     const { tm, tasks, approvals, notifications } = setup({
       autoFixRequireApproval: false,

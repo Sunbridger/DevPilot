@@ -52,6 +52,7 @@ export interface TaskStore {
     now?: number,
   ): Promise<number>;
   setPlan(id: string, lease: Lease, planJson: string, now?: number): Promise<number>;
+  setBaseCommit(id: string, commit: string, now?: number): Promise<void>;
   bumpAttempt(id: string, lease: Lease, now?: number): Promise<number>;
   markStarted(id: string, now?: number): Promise<void>;
   markFinished(id: string, status: TaskStatus, now?: number): Promise<void>;

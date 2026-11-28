@@ -310,12 +310,16 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
           lease,
           deps.now(),
         );
-        await deps.git.createWorktree({
+        const created = await deps.git.createWorktree({
           repoPath: project.path,
           destPath: worktreePath,
           branch: `devpilot/${task.id.slice(0, 8)}`,
           baseRef: task.baseCommit ?? project.defaultBranch,
         });
+        if (!task.baseCommit) {
+          task.baseCommit = created.baseCommit;
+          await deps.tasks.setBaseCommit(task.id, created.baseCommit, deps.now());
+        }
         if (runId) {
           await deps.steps.completeStep(runId, task.id, lease, "{}", deps.now());
         }

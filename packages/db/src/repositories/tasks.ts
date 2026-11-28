@@ -177,6 +177,19 @@ export class TaskRepo {
     return res.changes === 1;
   }
 
+  /** 记录实际工作树的基线 commit（手工任务创建 worktree 后才确定）。 */
+  async setBaseCommit(
+    id: string,
+    commit: string,
+    now = Date.now(),
+  ): Promise<void> {
+    this.d.sqlite
+      .prepare(
+        "UPDATE agent_tasks SET base_commit = COALESCE(base_commit, ?), updated_at = ? WHERE id = ?",
+      )
+      .run(commit, now, id);
+  }
+
   setMerge(
     id: string,
     input: { commit: string; branch: string; at: number },
