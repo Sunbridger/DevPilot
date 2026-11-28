@@ -5,8 +5,10 @@ import { join } from "node:path";
 import { describe, it, expect } from "vitest";
 import {
   createWorktree,
+  fetchCommit,
   inspectWorktree,
   removeWorktree,
+  resolveCommit,
 } from "../src/index.ts";
 
 function git(cwd: string, args: string[]): string {
@@ -135,6 +137,35 @@ describe("worktree manager", () => {
     });
     await removeWorktree(dest);
     expect(await inspectWorktree(dest)).toEqual({ state: "absent" });
+  });
+
+  it("resolves a local commit and rejects an unknown one", async () => {
+    const repo = makeRepo("resolve");
+    const head = await resolveCommit(repo, "HEAD");
+    expect(head).toMatch(/^[0-9a-f]{40}$/);
+    expect(await resolveCommit(repo, "0000000000000000000000000000000000000000")).toBeNull();
+  });
+
+  it("fetches a commit by sha and verifies it afterwards", async () => {
+    const calls: string[][] = [];
+    const fakeExec = async (_cwd: string, args: string[]) => {
+      calls.push(args);
+      return "0123456789abcdef0123456789abcdef01234567";
+    };
+
+    await expect(fetchCommit("/tmp/repo", "abc1234", fakeExec as never)).resolves.toBe(true);
+    expect(calls).toEqual([
+      ["fetch", "--no-tags", "origin", "abc1234"],
+      ["rev-parse", "--verify", "abc1234^{commit}"],
+    ]);
+  });
+
+  it("returns false when the sha cannot be fetched", async () => {
+    const fakeExec = async (_cwd: string, args: string[]) => {
+      if (args[0] === "fetch") throw new Error("not found");
+      throw new Error("not found");
+    };
+    await expect(fetchCommit("/tmp/repo", "deadbeef", fakeExec as never)).resolves.toBe(false);
   });
 
   it("rejects an unresolvable base ref", async () => {

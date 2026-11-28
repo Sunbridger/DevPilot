@@ -51,6 +51,35 @@ export async function resolveBaseCommit(
   throw new BaseRefError(baseRef);
 }
 
+type GitExec = (cwd: string, args: string[]) => Promise<string>;
+
+/** 仓库里是否已有该 commit；返回完整 SHA 或 null。 */
+export async function resolveCommit(
+  repoPath: string,
+  rev: string,
+  exec: GitExec = gitExec,
+): Promise<string | null> {
+  try {
+    return await exec(repoPath, ["rev-parse", "--verify", `${rev}^{commit}`]);
+  } catch {
+    return null;
+  }
+}
+
+/** 按 SHA 从 origin 拉一次（服务端需允许按 SHA fetch），成功后再验证。 */
+export async function fetchCommit(
+  repoPath: string,
+  sha: string,
+  exec: GitExec = gitExec,
+): Promise<boolean> {
+  try {
+    await exec(repoPath, ["fetch", "--no-tags", "origin", sha]);
+  } catch {
+    return false;
+  }
+  return (await resolveCommit(repoPath, sha, exec)) !== null;
+}
+
 export async function createWorktree(
   input: CreateWorktreeInput,
 ): Promise<WorktreeInfo> {
