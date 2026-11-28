@@ -177,13 +177,22 @@ export class TaskRepo {
     return res.changes === 1;
   }
 
-  countNonTerminal(projectId: string): number {
-    const row = this.d.sqlite
-      .prepare(
-        `SELECT COUNT(*) AS n FROM agent_tasks
-          WHERE project_id = ? AND status NOT IN ${TERMINAL}`,
-      )
-      .get(projectId) as { n: number };
+  countNonTerminal(projectId: string, origin?: "manual" | "auto"): number {
+    const row = (
+      origin
+        ? this.d.sqlite
+            .prepare(
+              `SELECT COUNT(*) AS n FROM agent_tasks
+                WHERE project_id = ? AND origin = ? AND status NOT IN ${TERMINAL}`,
+            )
+            .get(projectId, origin)
+        : this.d.sqlite
+            .prepare(
+              `SELECT COUNT(*) AS n FROM agent_tasks
+                WHERE project_id = ? AND status NOT IN ${TERMINAL}`,
+            )
+            .get(projectId)
+    ) as { n: number };
     return row.n;
   }
 
