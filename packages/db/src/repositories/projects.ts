@@ -12,6 +12,13 @@ export interface ProjectRow {
   allowBash?: boolean;
   allowNetwork?: boolean;
   useWorktree?: boolean;
+  autoFix?: boolean;
+  autoFixRequireApproval?: boolean;
+  autoFixMinConfidence?: string;
+  autoFixMinSeverity?: string;
+  autoFixMaxQueued?: number;
+  autoFixDailyBudgetCny?: number;
+  autoFixEnabledAt?: number | null;
   createdAt: number;
 }
 
@@ -23,8 +30,11 @@ export class ProjectRepo {
       .prepare(
         `INSERT INTO projects
            (id, name, path, git_url, default_branch, commands,
-            allow_bash, allow_network, use_worktree, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            allow_bash, allow_network, use_worktree,
+            auto_fix, auto_fix_require_approval, auto_fix_min_confidence,
+            auto_fix_min_severity, auto_fix_max_queued, auto_fix_daily_budget_cny,
+            auto_fix_enabled_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            path = excluded.path,
@@ -34,6 +44,13 @@ export class ProjectRepo {
            allow_bash = excluded.allow_bash,
            allow_network = excluded.allow_network,
            use_worktree = excluded.use_worktree,
+           auto_fix = excluded.auto_fix,
+           auto_fix_require_approval = excluded.auto_fix_require_approval,
+           auto_fix_min_confidence = excluded.auto_fix_min_confidence,
+           auto_fix_min_severity = excluded.auto_fix_min_severity,
+           auto_fix_max_queued = excluded.auto_fix_max_queued,
+           auto_fix_daily_budget_cny = excluded.auto_fix_daily_budget_cny,
+           auto_fix_enabled_at = excluded.auto_fix_enabled_at,
            updated_at = excluded.updated_at`,
       )
       .run(
@@ -46,6 +63,13 @@ export class ProjectRepo {
         project.allowBash === false ? 0 : 1,
         project.allowNetwork === false ? 0 : 1,
         project.useWorktree === true ? 1 : 0,
+        project.autoFix === true ? 1 : 0,
+        project.autoFixRequireApproval === false ? 0 : 1,
+        project.autoFixMinConfidence ?? "medium",
+        project.autoFixMinSeverity ?? "high",
+        project.autoFixMaxQueued ?? 1,
+        project.autoFixDailyBudgetCny ?? 20,
+        project.autoFixEnabledAt ?? null,
         project.createdAt || now,
         now,
       );

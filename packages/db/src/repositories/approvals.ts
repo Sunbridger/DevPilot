@@ -10,6 +10,7 @@ export interface ApprovalRecord {
   requestedAt: number;
   decidedAt: number | null;
   comment: string | null;
+  decidedBy: string | null;
 }
 
 export class ApprovalRepo {
@@ -69,13 +70,14 @@ export class ApprovalRepo {
     decision: "approved" | "rejected",
     comment: string | null = null,
     now = Date.now(),
+    decidedBy: "human" | "auto" = "human",
   ): Promise<boolean> {
     const res = this.d.sqlite
       .prepare(
-        `UPDATE approvals SET status = ?, decided_at = ?, comment = ?
+        `UPDATE approvals SET status = ?, decided_at = ?, comment = ?, decided_by = ?
           WHERE id = ? AND status = 'pending'`,
       )
-      .run(decision, now, comment, id);
+      .run(decision, now, comment, decidedBy, id);
     return res.changes === 1;
   }
 }
@@ -91,5 +93,6 @@ function toRecord(row: Record<string, unknown>): Record<string, unknown> {
     requestedAt: row.requested_at,
     decidedAt: row.decided_at ?? null,
     comment: row.comment ?? null,
+    decidedBy: row.decided_by ?? null,
   };
 }

@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const projects = sqliteTable("projects", {
   id: text("id").primaryKey(),
@@ -12,6 +12,13 @@ export const projects = sqliteTable("projects", {
   allowBash: integer("allow_bash").notNull().default(1),
   allowNetwork: integer("allow_network").notNull().default(1),
   useWorktree: integer("use_worktree").notNull().default(0),
+  autoFix: integer("auto_fix").notNull().default(0),
+  autoFixRequireApproval: integer("auto_fix_require_approval").notNull().default(1),
+  autoFixMinConfidence: text("auto_fix_min_confidence").notNull().default("medium"),
+  autoFixMinSeverity: text("auto_fix_min_severity").notNull().default("high"),
+  autoFixMaxQueued: integer("auto_fix_max_queued").notNull().default(1),
+  autoFixDailyBudgetCny: real("auto_fix_daily_budget_cny").notNull().default(20),
+  autoFixEnabledAt: integer("auto_fix_enabled_at"),
   enabled: integer("enabled").notNull().default(1),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),

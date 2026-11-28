@@ -29,6 +29,20 @@ export class LogRepo {
     return Number(res.lastInsertRowid);
   }
 
+  /** 预算估算用：某任务的 result 事件（含 usage），按时间升序。 */
+  listResultEvents(
+    taskId: string,
+  ): Array<{ payload: string | null; ts: number }> {
+    const rows = this.d.sqlite
+      .prepare(
+        `SELECT payload, ts FROM task_logs
+          WHERE task_id = ? AND kind = 'result'
+          ORDER BY ts ASC`,
+      )
+      .all(taskId) as Array<{ payload: string | null; ts: number }>;
+    return rows.map((row) => ({ payload: row.payload, ts: Number(row.ts) }));
+  }
+
   async since(taskId: string, id = 0, limit = 500): Promise<LogEntry[]> {
     const rows = this.d.sqlite
       .prepare(

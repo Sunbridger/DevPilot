@@ -198,6 +198,30 @@ describe("issue ingest", () => {
     ).not.toContain("e5");
   });
 
+  it("keeps the known release version when a later sync has none", async () => {
+    const { sqlite, handle } = seededDb();
+    const repo = new IssueRepo(handle);
+
+    await repo.ingest(
+      {
+        connectorId: "c1",
+        issues: [issue({ releaseVersion: "v1" }) as never],
+      },
+      NOW,
+    );
+    await repo.ingest(
+      { connectorId: "c1", issues: [issue({ title: "boom2" })] },
+      NOW + 1,
+    );
+
+    const row = sqlite
+      .prepare(
+        "SELECT release_version FROM issues WHERE connector_id = 'c1' AND external_id = 'e1'",
+      )
+      .get() as { release_version: string | null };
+    expect(row.release_version).toBe("v1");
+  });
+
   it("rolls back issues and cursor together when a row fails", async () => {
     const { sqlite, handle } = seededDb();
     const repo = new IssueRepo(handle);

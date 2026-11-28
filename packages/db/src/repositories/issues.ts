@@ -47,9 +47,10 @@ export class IssueRepo {
         id, connector_id, external_id, fingerprint, title, description_md,
         severity, source_status, source_url, stack_trace, raw, content_hash,
         first_seen_at, last_seen_at, created_at, updated_at,
-        issue_number, source_project_slug
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        issue_number, source_project_slug, release_version
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(connector_id, external_id) DO UPDATE SET
+        release_version  = COALESCE(excluded.release_version, issues.release_version),
         fingerprint      = COALESCE(excluded.fingerprint, issues.fingerprint),
         source_status    = excluded.source_status,
         raw              = excluded.raw,
@@ -106,6 +107,7 @@ export class IssueRepo {
           now,
           known ? null : nextNumber,
           issue.sourceProjectSlug ?? null,
+          (issue as NormalizedIssue & { releaseVersion?: string }).releaseVersion ?? null,
         );
         if (known) {
           report.updated.push(issue.externalId);
@@ -179,5 +181,76 @@ export class IssueRepo {
       )
       .all(connectorId, limit) as Array<{ id: string; external_id: string }>;
     return rows.map((row) => ({ id: row.id, externalId: row.external_id }));
+  }
+
+  /** 写入 release 版本；版本变化时清空自动修复阻断标记。返回是否发生变化。 */
+  setRelease(
+    connectorId: string,
+    externalId: string,
+    version: string | null,
+    now = Date.now(),
+  ): boolean {
+    const current = this.d.sqlite
+      .prepare(
+        "SELECT id, release_version FROM issues WHERE connector_id = ? AND external_id = ?",
+      )
+      .get(connectorId, externalId) as
+      | { id: string; release_version: string | null }
+      | undefined;
+    if (!current) return false;
+    if ((current.release_version ?? null) === (version ?? null)) return false;
+
+    this.d.sqlite
+      .prepare(
+        `UPDATE issues
+            SET release_version = ?, autofix_blocked = NULL, autofix_blocked_at = NULL,
+                updated_at = ?
+          WHERE id = ?`,
+      )
+      .run(version, now, current.id);
+    return true;
+  }
+
+  setReleaseCommit(issueId: string, commit: string, now = Date.now()): void {
+    this.d.sqlite
+      .prepare(
+        "UPDATE issues SET release_commit = ?, updated_at = ? WHERE id = ?",
+      )
+      .run(commit, now, issueId);
+  }
+
+  /** 仅在尚未阻断时写入；返回 true 表示这是首次阻断（用于汇总通知）。 */
+  setBlocked(issueId: string, reason: string, now = Date.now()): boolean {
+    const res = this.d.sqlite
+      .prepare(
+        `UPDATE issues
+            SET autofix_blocked = ?, autofix_blocked_at = ?, updated_at = ?
+          WHERE id = ? AND autofix_blocked IS NULL`,
+      )
+      .run(reason, now, now, issueId);
+    return res.changes === 1;
+  }
+
+  clearBlocked(issueId: string, now = Date.now()): void {
+    this.d.sqlite
+      .prepare(
+        `UPDATE issues
+            SET autofix_blocked = NULL, autofix_blocked_at = NULL, updated_at = ?
+          WHERE id = ? AND autofix_blocked IS NOT NULL`,
+      )
+      .run(now, issueId);
+  }
+
+  clearBlockedForProject(projectId: string, now = Date.now()): void {
+    this.d.sqlite
+      .prepare(
+        `UPDATE issues
+            SET autofix_blocked = NULL, autofix_blocked_at = NULL, updated_at = ?
+          WHERE autofix_blocked IS NOT NULL
+            AND id IN (
+              SELECT issue_id FROM issue_project_bindings WHERE project_id = ?
+            )`,
+      )
+      .run(now, projectId);
   }
 }

@@ -14,6 +14,8 @@ export const agentTasks = sqliteTable("agent_tasks", {
   execSessionId: text("exec_session_id"),
   attempt: integer("attempt").notNull().default(0),
   maxAttempts: integer("max_attempts").notNull().default(2),
+  origin: text("origin").notNull().default("manual"),
+  baseCommit: text("base_commit"),
   errorCode: text("error_code"),
   errorMessage: text("error_message"),
   costUsd: real("cost_usd").notNull().default(0),
@@ -54,6 +56,7 @@ export const approvals = sqliteTable("approvals", {
   requestedAt: integer("requested_at").notNull(),
   decidedAt: integer("decided_at"),
   comment: text("comment"),
+  decidedBy: text("decided_by"),
 });
 
 export const taskLogs = sqliteTable("task_logs", {

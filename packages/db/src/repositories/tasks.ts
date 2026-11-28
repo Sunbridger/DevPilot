@@ -15,7 +15,15 @@ export class TaskRepo {
   constructor(private readonly d: DbHandle) {}
 
   async create(
-    input: { id: string; issueId: string; projectId: string; status?: TaskStatus },
+    input: {
+      id: string;
+      issueId: string;
+      projectId: string;
+      status?: TaskStatus;
+      origin?: "manual" | "auto";
+      baseCommit?: string | null;
+      maxAttempts?: number;
+    },
     now = Date.now(),
   ): Promise<void> {
     this.d.db
@@ -25,6 +33,11 @@ export class TaskRepo {
         issueId: input.issueId,
         projectId: input.projectId,
         status: input.status ?? "QUEUED",
+        origin: input.origin ?? "manual",
+        baseCommit: input.baseCommit ?? null,
+        ...(input.maxAttempts !== undefined
+          ? { maxAttempts: input.maxAttempts }
+          : {}),
         createdAt: now,
         updatedAt: now,
       })
@@ -162,6 +175,38 @@ export class TaskRepo {
       )
       .run(now, now, now, id);
     return res.changes === 1;
+  }
+
+  countNonTerminal(projectId: string): number {
+    const row = this.d.sqlite
+      .prepare(
+        `SELECT COUNT(*) AS n FROM agent_tasks
+          WHERE project_id = ? AND status NOT IN ${TERMINAL}`,
+      )
+      .get(projectId) as { n: number };
+    return row.n;
+  }
+
+  /** 当日自动任务的成本输入：模型 + 累计 USD，预算按事件估算或汇率折算。 */
+  listAutoCreatedSince(
+    projectId: string,
+    since: number,
+  ): Array<{ id: string; model: string | null; costUsd: number }> {
+    const rows = this.d.sqlite
+      .prepare(
+        `SELECT id, model, cost_usd FROM agent_tasks
+          WHERE project_id = ? AND origin = 'auto' AND created_at >= ?`,
+      )
+      .all(projectId, since) as Array<{
+      id: string;
+      model: string | null;
+      cost_usd: number;
+    }>;
+    return rows.map((row) => ({
+      id: row.id,
+      model: row.model ?? null,
+      costUsd: Number(row.cost_usd) || 0,
+    }));
   }
 
   async isCancelRequested(id: string): Promise<boolean> {
