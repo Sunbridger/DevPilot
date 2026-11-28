@@ -98,6 +98,14 @@ export function PropertiesPanel({
                 <Copy className="size-3 shrink-0" />
               </button>
             </div>
+            <div className="flex items-center justify-between gap-2 text-caption">
+              <span className="shrink-0 text-ink-3">基线</span>
+              <span className="min-w-0 truncate font-mono text-ink-2">
+                {current.baseCommit
+                  ? `release ${issue.releaseVersion ?? "?"} @${current.baseCommit.slice(0, 7)}`
+                  : "默认分支"}
+              </span>
+            </div>
             <Button
               variant="ghost"
               size="sm"

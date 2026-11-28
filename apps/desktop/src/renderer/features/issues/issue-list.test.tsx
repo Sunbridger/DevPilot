@@ -87,6 +87,18 @@ describe("IssueList 行操作菜单", () => {
     );
   });
 
+  it("shows the autofix blocked badge with its reason", () => {
+    renderList([issue({ autofixBlocked: "release_missing" })]);
+
+    const badge = screen.getByText("未自动修复");
+    expect(badge.getAttribute("title")).toContain("未取到 release");
+  });
+
+  it("hides the badge for issues that were not blocked", () => {
+    renderList([issue({ autofixBlocked: null })]);
+    expect(screen.queryByText("未自动修复")).toBeNull();
+  });
+
   it("点击「删除问题」打开确认框，不跳转详情页", async () => {
     const user = userEvent.setup();
     renderList([issue()]);

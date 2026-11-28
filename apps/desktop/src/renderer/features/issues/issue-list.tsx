@@ -16,6 +16,7 @@ import {
   issueStatusStage,
 } from "../../lib/issue-status.ts";
 import { timeAgo } from "../../lib/format.ts";
+import { autofixBlockLabel } from "../../lib/labels.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { StatusIcon } from "../../components/ui/status-icon.tsx";
@@ -180,6 +181,17 @@ export function IssueList({
                   >
                     {issue.projectName ?? "未绑定"}
                   </span>
+                  {issue.autofixBlocked ? (
+                    <>
+                      <span className="shrink-0 text-ink-faint">·</span>
+                      <span
+                        className="shrink-0 rounded border border-line px-1 text-micro text-ink-3"
+                        title={`未自动修复：${autofixBlockLabel(issue.autofixBlocked)}`}
+                      >
+                        未自动修复
+                      </span>
+                    </>
+                  ) : null}
                 </span>
               </td>
               <td className="border-b border-line-soft py-3">
