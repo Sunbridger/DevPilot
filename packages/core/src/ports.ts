@@ -167,14 +167,18 @@ export interface PostmortemEnqueuePort {
 }
 
 export interface MemoryEntry {
+  id: string;
+  kind: "topic" | "postmortem";
   fileName: string;
   title: string;
   summary: string;
   tags: string[];
+  pinned: boolean;
 }
 
 export interface MemoryProjection {
   dir: string;
+  indexText: string;
   entries: MemoryEntry[];
 }
 

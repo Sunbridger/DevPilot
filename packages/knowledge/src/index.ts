@@ -17,6 +17,8 @@ export type {
   ReproStrategy,
   TestOutcome,
 } from "./postmortem.ts";
+export { buildMemoryIndex } from "./memory-index.ts";
+export type { MemoryIndexEntry } from "./memory-index.ts";
 export { KnowledgeStore } from "./store.ts";
 export type {
   KnowledgeDoc,

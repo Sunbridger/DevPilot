@@ -650,12 +650,17 @@ describe("task manager", () => {
   it("injects the memory index into the plan prompt and raises the budget", async () => {
     const memory = {
       dir: "/tmp/memory/p1",
+      indexText:
+        "## 主题记忆\n- topics/topic_1.md | 登录 401 | 涉及 src/auth.ts | 刷新未加锁\n",
       entries: [
         {
-          fileName: "pm_1.md",
+          id: "topic_1",
+          kind: "topic" as const,
+          fileName: "topics/topic_1.md",
           title: "登录 401",
           summary: "刷新未加锁",
           tags: ["src/auth.ts"],
+          pinned: false,
         },
       ],
     };
@@ -664,8 +669,8 @@ describe("task manager", () => {
     await tm.runOnce(task.id);
     await tm.runOnce(task.id);
     const plan = calls.runAgent.find((call) => call.phase === "plan")!;
-    expect(plan.prompt).toContain("项目错题本");
-    expect(plan.prompt).toContain("pm_1.md");
+    expect(plan.prompt).toContain("项目记忆");
+    expect(plan.prompt).toContain("topics/topic_1.md");
     expect(plan.prompt).toContain("最多读 3 篇");
     expect(plan.readableDirs).toEqual(["/tmp/memory/p1"]);
     expect(plan.limits).toMatchObject({ maxTurns: 20, maxBudgetUsd: 1 });
@@ -674,24 +679,31 @@ describe("task manager", () => {
   it("snapshots the postmortems the plan agent actually read", async () => {
     const memory = {
       dir: "/tmp/memory/p1",
+      indexText: "## 最近复盘\n- postmortems/pm_2.md | 导出超时\n",
       entries: [
         {
-          fileName: "pm_1.md",
+          id: "pm_1",
+          kind: "postmortem" as const,
+          fileName: "postmortems/pm_1.md",
           title: "登录 401",
           summary: "刷新未加锁",
           tags: ["src/auth.ts"],
+          pinned: false,
         },
         {
-          fileName: "pm_2.md",
+          id: "pm_2",
+          kind: "postmortem" as const,
+          fileName: "postmortems/pm_2.md",
           title: "导出超时",
           summary: "流式写入",
           tags: ["src/export.ts"],
+          pinned: false,
         },
       ],
     };
     const { tm, sqlite } = setup({
       memory,
-      memoryReads: ["/tmp/memory/p1/pm_2.md"],
+      memoryReads: ["/tmp/memory/p1/postmortems/pm_2.md"],
     });
     const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
     await tm.runOnce(task.id);
@@ -705,10 +717,13 @@ describe("task manager", () => {
     expect(row).toBeDefined();
     expect(JSON.parse(row!.payload).docs).toEqual([
       {
-        fileName: "pm_2.md",
+        id: "pm_2",
+        kind: "postmortem",
+        fileName: "postmortems/pm_2.md",
         title: "导出超时",
         summary: "流式写入",
         tags: ["src/export.ts"],
+        pinned: false,
       },
     ]);
   });
@@ -716,12 +731,16 @@ describe("task manager", () => {
   it("does not snapshot when the plan read no memory file", async () => {
     const memory = {
       dir: "/tmp/memory/p1",
+      indexText: "## 最近复盘\n- postmortems/pm_1.md | 登录 401\n",
       entries: [
         {
-          fileName: "pm_1.md",
+          id: "pm_1",
+          kind: "postmortem" as const,
+          fileName: "postmortems/pm_1.md",
           title: "登录 401",
           summary: "刷新未加锁",
           tags: [],
+          pinned: false,
         },
       ],
     };
@@ -741,28 +760,32 @@ describe("task manager", () => {
     expect(row).toBeUndefined();
   });
 
-  it("bounds the memory index and trims each entry", async () => {
-    const entries = Array.from({ length: 60 }, (_, index) => ({
-      fileName: `pm_${index}.md`,
-      title: `标题${"长".repeat(80)}`,
-      summary: `摘要${"长".repeat(300)}`,
-      tags: Array.from({ length: 8 }, (_, tag) => `src/really/long/path/${tag}.ts`),
-    }));
+  it("injects the prebuilt MEMORY.md content verbatim", async () => {
+    const indexText = `# 项目记忆\n\n## 主题记忆\n- topics/topic_1.md | 登录 | 涉及 src/auth.ts | 并发刷新\n`;
     const { tm, calls } = setup({
-      memory: { dir: "/tmp/memory/p1", entries },
+      memory: {
+        dir: "/tmp/memory/p1",
+        indexText,
+        entries: [
+          {
+            id: "topic_1",
+            kind: "topic" as const,
+            fileName: "topics/topic_1.md",
+            title: "登录",
+            summary: "并发刷新",
+            tags: ["src/auth.ts"],
+            pinned: false,
+          },
+        ],
+      },
     });
     const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
     await tm.runOnce(task.id);
     await tm.runOnce(task.id);
 
     const prompt = calls.runAgent.find((call) => call.phase === "plan")!.prompt;
-    const indexLines = prompt
-      .split("\n")
-      .filter((line) => line.startsWith("- pm_"));
-    expect(indexLines.length).toBeGreaterThan(0);
-    expect(indexLines.length).toBeLessThanOrEqual(50);
+    expect(prompt).toContain(indexText.trim());
     expect(prompt.length).toBeLessThan(5_000);
-    expect(indexLines[0]).not.toContain("长".repeat(80));
   });
 
   it("continues planning when the memory projection fails", async () => {

@@ -304,8 +304,16 @@ const knowledgeStore = new KnowledgeStore(handle);
 const postmortemJobs = new PostmortemJobRepo(handle);
 const memoryProjection = createMemoryProjection({
   root: memoryRoot,
-  listApproved: async (projectId, limit) =>
-    knowledgeStore.listApproved(projectId, limit),
+  listMemory: async (projectId) =>
+    knowledgeStore.listMemory(projectId).map((doc) => ({
+      id: doc.id,
+      kind: doc.kind === "topic" ? "topic" : "postmortem",
+      title: doc.title,
+      summary: doc.summary,
+      tags: doc.tags,
+      contentMd: doc.contentMd,
+      pinned: doc.pinned,
+    })),
 });
 const postmortemRunner = createPostmortemRunner({
   db: handle,
