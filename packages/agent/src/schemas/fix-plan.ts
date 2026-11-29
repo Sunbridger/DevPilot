@@ -96,7 +96,7 @@ export const FixPlanSchema = {
       additionalProperties: false,
       required: ["reason", "needed"],
       properties: {
-        reason: { type: "string" },
+        reason: { type: "string", minLength: 1 },
         needed: { type: "array", items: { type: "string" } },
       },
     },

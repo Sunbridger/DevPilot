@@ -105,16 +105,16 @@ function planPrompt(
           },
         ],
         alternatives: [{ approach: "string", whyNot: "string" }],
-        blocked: { reason: "string", needed: ["string"] },
       },
       null,
       2,
     ),
+    "assumptions 与 alternatives 都是可选的；正常方案没有假设或备选时省略。",
     "confidence 只能放在 rootCause 内，不要放到顶层。",
     "不要向用户提问；遇到不确定时先继续 Read/Grep 验证。",
     "无法从代码确认的外部信息写入 assumptions，标注 impact；高影响假设会让自动任务转人工。",
     "有多个改法时选影响面最小、容易回滚的，其他写入 alternatives。",
-    "缺少产品决策或复现信息、无法安全产出方案时，输出 blocked（reason + needed），不要编造执行步骤。",
+    "blocked 是可选字段：只有缺少产品决策或复现信息、完全无法安全产出方案时才输出 { reason, needed }；正常方案绝对不要输出 blocked。",
     "缺失文件/文档类问题：最多读 5 个直接相关文件，不做全仓扫描；evidence 可以指向预期路径和已检查的关键文件。",
     "不要读取 node_modules、spikes、release。",
     "尽量在 4 个 turn 内产出计划，计划保持简短。",
@@ -405,17 +405,18 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
     const blocked = normalized.blocked as
       | { reason?: unknown; needed?: unknown }
       | undefined;
-    if (blocked && typeof blocked.reason === "string" && blocked.reason.trim()) {
+    if (blocked && typeof blocked === "object") {
+      const reason =
+        typeof blocked.reason === "string" && blocked.reason.trim()
+          ? blocked.reason
+          : "计划标记为 blocked，但未说明原因";
+      const needed = Array.isArray(blocked.needed)
+        ? blocked.needed.filter((item): item is string => typeof item === "string")
+        : [];
       await deps.logs.append(
         task.id,
         "error",
-        {
-          code: "PLAN_BLOCKED",
-          reason: blocked.reason,
-          needed: Array.isArray(blocked.needed)
-            ? blocked.needed.filter((item): item is string => typeof item === "string")
-            : [],
-        },
+        { code: "PLAN_BLOCKED", message: reason, reason, needed },
         deps.now(),
       );
       await move(task, lease, "FAILED", task.step as TaskStep | null);

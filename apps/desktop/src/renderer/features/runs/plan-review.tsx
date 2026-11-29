@@ -71,7 +71,8 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
               <p className="mt-1 text-caption leading-5 text-danger/90">
                 {plan.blocked.reason}
               </p>
-              {plan.blocked.needed.length > 0 ? (
+              {Array.isArray(plan.blocked.needed) &&
+              plan.blocked.needed.length > 0 ? (
                 <p className="mt-1 font-mono text-micro text-danger/80">
                   需要：{plan.blocked.needed.join("、")}
                 </p>

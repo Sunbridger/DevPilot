@@ -37,4 +37,18 @@ describe("plan details", () => {
     expect(screen.getByText(/改调用方/)).toBeTruthy();
     expect(screen.getByText(/缺少期望行为/)).toBeTruthy();
   });
+
+  it("renders an old plan without the new fields", () => {
+    const {
+      assumptions: _assumptions,
+      alternatives: _alternatives,
+      blocked: _blocked,
+      ...legacy
+    } = plan;
+    render(<PlanDetails plan={legacy} />);
+
+    expect(screen.queryByText("假设")).toBeNull();
+    expect(screen.queryByText("备选方案")).toBeNull();
+    expect(screen.getByText("修复 401")).toBeTruthy();
+  });
 });

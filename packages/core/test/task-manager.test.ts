@@ -626,7 +626,7 @@ describe("task manager", () => {
   });
 
   it("fails a blocked plan instead of entering review", async () => {
-    const { tm, tasks, state, sqlite } = setup();
+    const { tm, tasks, approvals, state, sqlite } = setup();
     state.agentStructured = {
       ...validPlan,
       blocked: { reason: "missing expected behavior", needed: ["product decision"] },
@@ -636,6 +636,7 @@ describe("task manager", () => {
     await tm.runOnce(task.id);
 
     expect((await tasks.get(task.id))!.status).toBe("FAILED");
+    expect((await approvals.listForTask(task.id)).length).toBe(0);
     const row = sqlite
       .prepare(
         "SELECT payload FROM task_logs WHERE task_id = ? AND kind = 'error'",
@@ -645,6 +646,19 @@ describe("task manager", () => {
       code: "PLAN_BLOCKED",
       reason: "missing expected behavior",
     });
+  });
+
+  it("fails even when the blocked reason is empty", async () => {
+    const { tm, tasks, state } = setup();
+    state.agentStructured = {
+      ...validPlan,
+      blocked: { reason: " ", needed: ["product decision"] },
+    };
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("FAILED");
   });
 
   it("keeps a high-impact assumption for human review", async () => {
