@@ -3,19 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DevPilot — 从 Issue 到 Diff 的本地修复闭环</title>
+    <title>DevPilot — 内部研发团队的 AI 修复助手</title>
     <meta
       name="description"
-      content="DevPilot 是 macOS 本地 AI 修复工具：问题、独立 worktree、Claude 方案、人工审批、改代码、测试与 diff，全部收进一条可审查的运行。"
+      content="DevPilot 基于 Claude Agent SDK，把内部研发团队的 Issue 处理收敛为一条统一流水线：只读 Agent 出方案、人工审批、执行 Agent 改码、跑测试出 Diff，并把每次修复沉淀为可复用的项目记忆。"
     />
     <meta name="theme-color" content="#f7f4ed" />
     <link rel="canonical" href="https://sunbridger.github.io/devpilot/" />
     <link rel="icon" href="assets/icon.png" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="DevPilot — 从 Issue 到 Diff 的本地修复闭环" />
+    <meta property="og:title" content="DevPilot — 内部研发团队的 AI 修复助手" />
     <meta
       property="og:description"
-      content="把问题、worktree、方案、审批、执行、测试与 diff 收进一个本地桌面应用。"
+      content="基于 Claude Agent SDK 的多 Agent 修复流水线：流程统一、审批留痕、经验可复用。"
     />
     <meta property="og:url" content="https://sunbridger.github.io/devpilot/" />
     <meta
@@ -25,11 +25,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="DevPilot — 从 Issue 到 Diff 的本地修复闭环"
+      content="DevPilot — 内部研发团队的 AI 修复助手"
     />
     <meta
       name="twitter:description"
-      content="macOS 本地 AI 修复工具：方案先审批，改动有日志，修完跑测试。"
+      content="以 Claude Agent SDK 为 Harness 的多 Agent 修复流水线：方案先审批，改动有日志，经验能复用。"
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -45,9 +45,10 @@
         <nav class="site-nav" id="site-nav" aria-label="主导航">
           <a href="#why">为什么</a>
           <a href="#flow">流程</a>
+          <a href="#agents">多 Agent</a>
+          <a href="#memory">记忆</a>
           <a href="#features">功能</a>
           <a href="#gallery">界面</a>
-          <a href="#guide">上手</a>
           <a href="#security">安全</a>
           <a href="#faq">FAQ</a>
         </nav>
@@ -92,11 +93,13 @@
       <section class="hero">
         <div class="wrap hero-grid">
           <div class="hero-copy reveal">
-            <p class="eyebrow"><span class="dot"></span>macOS · 本地 AI 修复工具 · 源码公开</p>
-            <h1>从 Issue 到 Diff，<br /><span class="mark">一条修复闭环。</span></h1>
+            <p class="eyebrow">
+              <span class="dot"></span>macOS · 内部研发团队的 AI 修复助手 · Claude Agent SDK
+            </p>
+            <h1>团队的修复流程，<br /><span class="mark">收敛成一条流水线。</span></h1>
             <p class="lead">
-              DevPilot 把问题、独立 worktree、Claude 方案、人工审批、改代码、测试和 diff
-              收进一个本地桌面应用。每一步有记录，每次改动都能审。
+              DevPilot 基于 Claude Agent SDK 构建多 Agent 修复流水线：问题自动进入隔离工作区，只读
+              Agent 出方案、人工审批、执行 Agent 改码、跑测试出 Diff；每次修复再沉淀为项目记忆，下一次规划时自动带上。
             </p>
             <div class="hero-actions">
               <a class="btn btn-primary" href="https://github.com/Sunbridger/devpilot/releases/latest">
@@ -112,9 +115,9 @@
                 </svg>
                 下载 macOS 版
               </a>
-              <a class="btn btn-ghost" href="#flow">看它怎么工作 <span aria-hidden="true">→</span></a>
+              <a class="btn btn-ghost" href="#agents">看多 Agent 怎么协作 <span aria-hidden="true">→</span></a>
             </div>
-            <p class="meta">Apple Silicon · 未签名构建 · 数据留在本机</p>
+            <p class="meta">Apple Silicon · 未签名构建 · 数据与经验都留在本机</p>
           </div>
 
           <div class="hero-visual reveal">
@@ -125,23 +128,23 @@
               </div>
               <img
                 src="assets/detail.png"
-                alt="DevPilot 问题详情：六步修复进度、成本与 token、改动 diff"
+                alt="DevPilot 问题详情：修复进度、修复复盘、代码合并与改动 diff"
                 width="2720"
                 height="1560"
                 fetchpriority="high"
               />
             </figure>
-            <div class="shot-meta"><span>六步进度 · 成本与 token · patch</span><span>已完成</span></div>
+            <div class="shot-meta"><span>修复进度 · 复盘卡片 · 合并与 patch</span><span>已完成</span></div>
           </div>
         </div>
 
         <div class="wrap">
           <ul class="strip reveal" aria-label="产品能力">
-            <li>问题闭环</li>
+            <li>Claude Agent SDK</li>
+            <li>多 Agent 协作</li>
             <li>人工审批</li>
-            <li>Worktree</li>
-            <li>执行日志</li>
-            <li>测试与 Diff</li>
+            <li>经验沉淀</li>
+            <li>成本可计</li>
           </ul>
         </div>
       </section>
@@ -150,10 +153,10 @@
         <div class="wrap">
           <div class="section-head reveal">
             <p class="section-label">01 / 问题</p>
-            <h2>修复一个问题，要开五个窗口。</h2>
+            <h2>同一个报错，五个人的修法都不一样。</h2>
             <p class="section-lead">
-              错误在 Sentry，讨论在聊天，代码在编辑器，命令在终端，方案在你脑子里。
-              AI 能写代码之后，问题变成了：它到底改了什么？有没有跑过测试？谁来批准？
+              有人先复现，有人直接改；有人跑测试，有人只看日志。流程散在个人习惯里，
+              排查思路散在聊天记录里，修完就结束——下一个人遇到同类问题，还得从头再来一遍。
             </p>
           </div>
 
@@ -166,8 +169,8 @@
                   <path d="M12 8v5M12 16h.01" />
                 </svg>
               </div>
-              <h3>上下文散在四处</h3>
-              <p>报错、堆栈、项目、复现路径各在不同工具里。开始修之前，先花十分钟拼上下文。</p>
+              <h3>流程靠自觉</h3>
+              <p>该不该先出方案、谁来批准、测试跑没跑，全看当时的人。跨团队协作时，没人能说清一次修复到底经过了什么。</p>
             </article>
             <article class="pain reveal">
               <p class="pain-num">02</p>
@@ -178,7 +181,7 @@
                 </svg>
               </div>
               <h3>AI 改了，但看不清</h3>
-              <p>一口气改十个文件，没有方案、没有边界、没有审批。最后只能对着 diff 猜它做了什么。</p>
+              <p>让模型直接改仓库，没有方案、没有边界、没有审批。最后只能对着 diff 猜它做了什么，也不敢让它再改第二次。</p>
             </article>
             <article class="pain reveal">
               <p class="pain-num">03</p>
@@ -188,13 +191,14 @@
                   <path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8" />
                 </svg>
               </div>
-              <h3>测试有没有跑，没人知道</h3>
-              <p>改动完成不等于修复完成。基线是什么、测试退出码是多少、下一次怎么复现，都该留下记录。</p>
+              <h3>经验不落地</h3>
+              <p>这次踩的坑、确认的改法、影响过的模块，都停在当事人脑子里。人一换，同样的坑再踩一遍。</p>
             </article>
           </div>
 
           <p class="problem-close reveal">
-            DevPilot 不接管你的开发流程。它把一次修复拆成可检查的步骤，每一步都停下来给你看。
+            DevPilot 把一次修复拆成可检查、可审批、可复盘的步骤，并把结论写回项目记忆，
+            让团队的下一次修复从上一个答案开始。
           </p>
         </div>
       </section>
@@ -205,7 +209,8 @@
             <p class="section-label">02 / 流程</p>
             <h2>六步，每一步都有出口。</h2>
             <p class="section-lead">
-              状态机是硬约束，不是提示词建议。任何一步失败或取消，都不会悄悄进入下一步。
+              状态机是硬约束，不是提示词建议。任何一步失败或取消，都不会悄悄进入下一步；
+              任何一条执行路径，都绕不过审批。
             </p>
           </div>
 
@@ -214,7 +219,7 @@
               <span class="flow-index">01</span>
               <div>
                 <h3>问题</h3>
-                <p>记录标题、严重度、来源、堆栈，绑定到项目。没有项目的问题不能开始修复。</p>
+                <p>记录标题、严重度、来源、堆栈，绑定到仓库。可以手工创建，也可以由 Sentry 同步自动产生。</p>
               </div>
               <span class="flow-tag">输入</span>
             </li>
@@ -222,7 +227,7 @@
               <span class="flow-index">02</span>
               <div>
                 <h3>准备</h3>
-                <p>可选独立 worktree，分支 <code>devpilot/&lt;taskId&gt;</code>；也可以直接在项目工作区运行。</p>
+                <p>在独立 worktree 与分支中运行，主工作区不被污染；自动修复强制隔离运行。</p>
               </div>
               <span class="flow-tag">隔离</span>
             </li>
@@ -230,7 +235,7 @@
               <span class="flow-index">03</span>
               <div>
                 <h3>方案</h3>
-                <p>只读 Agent 读代码，产出根因、证据、拟改文件、步骤与测试计划，落库等待审批。</p>
+                <p>只读 Agent 读代码，产出根因、证据、拟改文件、步骤、测试计划与风险，落库等待审批。</p>
               </div>
               <span class="flow-tag">只读</span>
             </li>
@@ -238,7 +243,7 @@
               <span class="flow-index">04</span>
               <div>
                 <h3>审批</h3>
-                <p>人工批准后才进入执行；驳回回到规划。审批这一步不能被跳过。</p>
+                <p>人工批准后才进入执行；高影响假设会单独提示，驳回则回到规划重新生成。</p>
               </div>
               <span class="flow-tag">人工</span>
             </li>
@@ -246,7 +251,7 @@
               <span class="flow-index">05</span>
               <div>
                 <h3>修复</h3>
-                <p>Agent 在路径守卫与项目权限内改代码。日志、工具调用、成本与 token 实时可见。</p>
+                <p>执行 Agent 在路径守卫与项目权限内改代码。日志、工具调用、成本与 token 实时可见。</p>
               </div>
               <span class="flow-tag">执行</span>
             </li>
@@ -254,7 +259,7 @@
               <span class="flow-index">06</span>
               <div>
                 <h3>自测与 Diff</h3>
-                <p>运行项目 test 命令；完成后采集改动。通过查看 patch 决定下一步，而不是直接合并。</p>
+                <p>运行项目 test 命令；完成后采集改动，可一键合并到本地分支。修复结束自动触发复盘。</p>
               </div>
               <span class="flow-tag">验证</span>
             </li>
@@ -262,12 +267,121 @@
         </div>
       </section>
 
+      <section class="section agents-section" id="agents">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="section-label keep-case">03 / 多 Agent 协作</p>
+            <h2>三个角色，一个 Harness。</h2>
+            <p class="section-lead">
+              规划、执行、复盘由不同的 Agent 承担，统一跑在 Claude Agent SDK 上。
+              它们之间不聊天，靠结构化产物交接：方案、代码差异、复盘事实包。
+            </p>
+          </div>
+
+          <div class="pain-grid">
+            <article class="pain reveal">
+              <p class="pain-num">PLAN</p>
+              <div class="pain-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 3h9l4 4v14H6z" />
+                  <path d="M9 12h7M9 16h5M9 8h3" />
+                </svg>
+              </div>
+              <h3>规划 Agent</h3>
+              <p>工具面只有 Read / Grep / Glob，读代码、定位根因、输出可审批的方案；无法确认的信息写成假设，缺关键决策就直接终止。</p>
+            </article>
+            <article class="pain reveal">
+              <p class="pain-num">EXEC</p>
+              <div class="pain-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m7 8 4 4-4 4M13 16h4" />
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                </svg>
+              </div>
+              <h3>执行 Agent</h3>
+              <p>按批准方案改代码，能力由项目级配置决定：是否可用 Bash、是否联网。改动留在任务分支，由人决定是否合并。</p>
+            </article>
+            <article class="pain reveal">
+              <p class="pain-num">REVIEW</p>
+              <div class="pain-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 19V5a1 1 0 0 1 1-1h9l2 3h3a1 1 0 0 1 1 1v11z" />
+                  <path d="M8 12h8M8 15h5" />
+                </svg>
+              </div>
+              <h3>复盘 Agent</h3>
+              <p>任务完成后自动运行，只读、只写叙述段；事实由系统拼装，产物先落草稿，人工确认后才进入项目记忆。</p>
+            </article>
+          </div>
+
+          <p class="problem-close reveal">
+            复盘与记忆整理以独立后台作业运行，不阻塞修复主流程——它们产出的记忆，
+            会成为下一个规划 Agent 的只读输入。
+          </p>
+        </div>
+      </section>
+
+      <section class="section memory-section" id="memory">
+        <div class="wrap">
+          <div class="section-head reveal">
+            <p class="section-label">04 / 经验沉淀</p>
+            <h2>修完不算完，经验要能被下一个任务读到。</h2>
+            <p class="section-lead">
+              每次修复都会生成复盘；确认后的复盘被投影成项目记忆，在后续规划时以只读目录注入，
+              Agent 需要细节时自己按需查阅。
+            </p>
+          </div>
+
+          <article class="feature reveal">
+            <div class="feature-copy">
+              <p class="feature-tag">草稿 → 确认 → 生效</p>
+              <h3>复盘先审，再进知识库。</h3>
+              <p>
+                复盘 Agent 只负责叙述，根因、改动文件、测试结果等事实由数据库拼装。
+                生成的复盘默认是草稿，可以编辑、确认启用、停用或删除；错误结论不会悄悄流进后续任务。
+              </p>
+              <ul class="checks">
+                <li>复盘与任务一一对应，可追溯到具体 issue 与运行</li>
+                <li>项目可配置自动复盘；也可以手动生成、重试</li>
+                <li>复盘不改变任务状态，只沉淀经验</li>
+              </ul>
+            </div>
+            <figure class="shot">
+              <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+              <img src="assets/postmortems.png" alt="DevPilot 复盘列表：草稿与已启用复盘，按项目筛选" width="2720" height="1560" loading="lazy" />
+              <figcaption>复盘列表 · 草稿 / 已启用 / 已停用</figcaption>
+            </figure>
+          </article>
+
+          <article class="feature reverse reveal">
+            <div class="feature-copy">
+              <p class="feature-tag">分层记忆</p>
+              <h3>一份索引，按需展开。</h3>
+              <p>
+                项目记忆固定为索引加主题、原始复盘的固定结构，并带硬性容量上限。
+                规划阶段只注入索引，Agent 用只读工具按需打开细节，避免把历史全文塞进上下文。
+              </p>
+              <ul class="checks">
+                <li>主题记忆优先，原始复盘作为细节来源</li>
+                <li>记忆整理 Agent 把同模块的复盘合并成主题</li>
+                <li>被合并的复盘标记为已取代但不删除，可恢复</li>
+              </ul>
+            </div>
+            <figure class="shot">
+              <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
+              <img src="assets/postmortem.png" alt="DevPilot 复盘详情：摘要与正文，正文包含问题、根因与验证" width="2720" height="1560" loading="lazy" />
+              <figcaption>复盘详情 · 摘要与正文</figcaption>
+            </figure>
+          </article>
+        </div>
+      </section>
+
       <section class="section features" id="features">
         <div class="wrap">
           <div class="section-head reveal">
-            <p class="section-label">03 / 功能</p>
-            <h2>不只是让 AI 改代码。</h2>
-            <p class="section-lead">把修复过程变成可以审、可以查、可以重跑的一条运行。</p>
+            <p class="section-label">05 / 功能</p>
+            <h2>把修复变成可审、可查、可复跑的一条运行。</h2>
+            <p class="section-lead">从方案到成本，每个环节都留下记录。</p>
           </div>
 
           <article class="feature reveal">
@@ -276,18 +390,18 @@
               <h3>先看方案，再让它动手。</h3>
               <p>
                 规划会话只有 Read / Grep / Glob，没有 Bash、Edit、Write。
-                方案必须给出根因、证据文件与行号、拟改文件、步骤、测试计划和风险。
+                方案以摘要开头，附根因与证据文件；高影响假设会单独提示，由人确认后再执行。
               </p>
               <ul class="checks">
                 <li>结构化 Plan 落库，审批记录可追溯</li>
                 <li>方案不对就驳回，重新规划而不是硬改</li>
-                <li>Plan 会话无写权限，减少“先改了再说”</li>
+                <li>规划阶段无写权限，从能力层杜绝「先改了再说」</li>
               </ul>
             </div>
             <figure class="shot">
               <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
-              <img src="assets/plan.png" alt="DevPilot 的结构化修复方案：根因、证据文件、拟改文件与步骤" width="2720" height="1560" loading="lazy" />
-              <figcaption>根因 · 证据 · 拟改文件 · 测试计划</figcaption>
+              <img src="assets/plan.png" alt="DevPilot 的修复方案：摘要、根因、假设与人工确认" width="2720" height="1560" loading="lazy" />
+              <figcaption>方案 · 摘要 · 假设与人工确认</figcaption>
             </figure>
           </article>
 
@@ -296,61 +410,61 @@
               <p class="feature-tag">过程可见</p>
               <h3>每一步的日志、成本和 token。</h3>
               <p>
-                六个步骤分别记录自己的 Agent 消息、工具调用与错误。卡片标题右侧显示该步成本与
+                五个步骤分别记录自己的 Agent 消息、工具调用与错误。卡片标题右侧显示该步成本与
                 token，运行顶部显示整条任务累计；日志可以内联看，也可以全屏展开。
               </p>
               <ul class="checks">
                 <li>状态行不混进 Agent 日志，只保留真实执行输出</li>
-                <li>支持 DeepSeek 等兼容端点的 token 估算</li>
+                <li>官方端点按 SDK 成本计，自定义端点按 token 估算</li>
                 <li>失败步骤保留堆栈与错误，不吞日志</li>
               </ul>
             </div>
             <figure class="shot">
               <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
               <img src="assets/logs.png" alt="DevPilot 修复步骤的执行日志、工具调用与成本" width="2720" height="1560" loading="lazy" />
-              <figcaption>修复步骤 · 执行日志 · 15 条工具调用</figcaption>
+              <figcaption>修复步骤 · 执行日志 · 工具调用</figcaption>
             </figure>
           </article>
 
           <article class="feature reveal">
             <div class="feature-copy">
               <p class="feature-tag">权限跟项目走</p>
-              <h3>Bash、联网、Worktree，按项目决定。</h3>
+              <h3>Bash、联网、自动修复，按项目决定。</h3>
               <p>
-                每个项目独立配置 Agent 能力。文件工具始终有路径守卫和工作目录限制，
-                git 只允许只读子命令，凭据路径由钩子拦截。没有需要时，不必给 Bash。
+                每个仓库独立配置 Agent 能力：文件工具始终有路径守卫，git 只允许只读子命令，凭据路径由钩子拦截。
+                自动修复还可以设置最低严重度、置信度与每日预算。
               </p>
               <ul class="checks">
                 <li>默认只开 Read / Edit / Write / Grep / Glob</li>
                 <li>关闭联网时拦截常见联网命令</li>
-                <li>不 commit、不 push、不 merge、不 checkout 用户分支</li>
+                <li>不 commit、不 push、不 checkout 用户分支</li>
               </ul>
             </div>
             <figure class="shot">
               <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
-              <img src="assets/projects.png" alt="DevPilot 项目页：仓库路径、默认分支与 Bash、联网、Worktree 权限" width="2720" height="1560" loading="lazy" />
-              <figcaption>项目级权限 · Bash / 联网 / Worktree</figcaption>
+              <img src="assets/projects.png" alt="DevPilot 项目页：Agent 权限、自动修复开关与每日预算" width="2720" height="1560" loading="lazy" />
+              <figcaption>项目级权限 · 自动修复 · 每日预算</figcaption>
             </figure>
           </article>
 
           <article class="feature reverse reveal">
             <div class="feature-copy">
-              <p class="feature-tag">修完能审</p>
-              <h3>测试退出码和 patch 一起交付。</h3>
+              <p class="feature-tag">成本可计</p>
+              <h3>花了多少、快不快，一眼看清。</h3>
               <p>
-                修复完成后运行项目配置的 <code>test</code> 命令，只以改动后的退出码判定成败；
-                基线结果只记录和展示。改动按文件折叠展示，也可以一键复制完整 patch。
+                运行统计汇总近 7 天的运行次数、成功率、平均耗时、成本与 token。
+                自动修复按本地日历日统计预算，超出即停止入队。
               </p>
               <ul class="checks">
-                <li>每个任务记录 baseline、verify 与 diff</li>
-                <li>失败可重试；完成的问题不会重复“重新修复”</li>
-                <li>问题详情里保留当前运行的完整轨迹</li>
+                <li>任务级成本来自模型返回的用量汇总</li>
+                <li>预算单位与阈值按项目配置</li>
+                <li>成本只在本机记录，不上传任何服务</li>
               </ul>
             </div>
             <figure class="shot">
               <div class="shot-bar" aria-hidden="true"><span></span><span></span><span></span></div>
-              <img src="assets/issues.png" alt="DevPilot 问题列表：状态、标识、严重度、项目与最近出现时间" width="2720" height="1560" loading="lazy" />
-              <figcaption>问题列表 · 状态与项目</figcaption>
+              <img src="assets/stats.png" alt="DevPilot 运行统计：近 7 天运行次数、成功率、平均耗时、成本与 token" width="2720" height="1560" loading="lazy" />
+              <figcaption>运行统计 · 成功率 · 成本 · token</figcaption>
             </figure>
           </article>
         </div>
@@ -359,19 +473,19 @@
       <section class="section gallery-section" id="gallery">
         <div class="wrap">
           <div class="section-head reveal">
-            <p class="section-label">04 / 界面</p>
-            <h2>一条运行，六个切面。</h2>
+            <p class="section-label">06 / 界面</p>
+            <h2>一次修复，九个切面。</h2>
             <p class="section-lead">点击任意截图放大查看。</p>
           </div>
 
           <div class="gallery">
             <figure class="gallery-item reveal">
-              <img src="assets/detail.png" alt="问题详情与六步进度" width="2720" height="1560" loading="lazy" />
-              <figcaption>六步进度 · 完成与 patch</figcaption>
+              <img src="assets/detail.png" alt="问题详情与修复进度" width="2720" height="1560" loading="lazy" />
+              <figcaption>完成 · 复盘卡片与 patch</figcaption>
             </figure>
             <figure class="gallery-item reveal">
               <img src="assets/plan.png" alt="方案步骤的结构化修复计划" width="2720" height="1560" loading="lazy" />
-              <figcaption>方案 · 根因与证据</figcaption>
+              <figcaption>方案 · 摘要与假设</figcaption>
             </figure>
             <figure class="gallery-item reveal">
               <img src="assets/logs.png" alt="执行日志与工具调用" width="2720" height="1560" loading="lazy" />
@@ -379,11 +493,23 @@
             </figure>
             <figure class="gallery-item reveal">
               <img src="assets/issues.png" alt="问题列表" width="2720" height="1560" loading="lazy" />
-              <figcaption>问题 · 状态与筛选</figcaption>
+              <figcaption>问题 · 状态与来源</figcaption>
             </figure>
             <figure class="gallery-item reveal">
               <img src="assets/projects.png" alt="项目与 Agent 权限" width="2720" height="1560" loading="lazy" />
-              <figcaption>项目 · 权限配置</figcaption>
+              <figcaption>项目 · 权限与自动修复</figcaption>
+            </figure>
+            <figure class="gallery-item reveal">
+              <img src="assets/postmortems.png" alt="复盘列表" width="2720" height="1560" loading="lazy" />
+              <figcaption>复盘 · 草稿与已启用</figcaption>
+            </figure>
+            <figure class="gallery-item reveal">
+              <img src="assets/postmortem.png" alt="复盘详情" width="2720" height="1560" loading="lazy" />
+              <figcaption>复盘 · 摘要与正文</figcaption>
+            </figure>
+            <figure class="gallery-item reveal">
+              <img src="assets/stats.png" alt="运行统计" width="2720" height="1560" loading="lazy" />
+              <figcaption>统计 · 成本与 token</figcaption>
             </figure>
             <figure class="gallery-item reveal">
               <img src="assets/model.png" alt="模型设置" width="2720" height="1560" loading="lazy" />
@@ -396,8 +522,8 @@
       <section class="section guide" id="guide">
         <div class="wrap guide-wrap">
           <div class="section-head reveal">
-            <p class="section-label">05 / 上手</p>
-            <h2>第一次打开，照着点。</h2>
+            <p class="section-label">07 / 上手</p>
+            <h2>团队接入，照着点。</h2>
             <p class="section-lead">
               仅支持 macOS Apple Silicon。构建未签名，首次打开需要右键 → 打开。
             </p>
@@ -411,23 +537,23 @@
             </article>
             <article class="guide-step reveal">
               <span class="guide-index">02</span>
-              <h3>注册项目</h3>
-              <p>填项目路径、默认分支和 test 命令。项目配置决定 Agent 能否使用 Bash、联网和 Worktree。</p>
+              <h3>注册仓库</h3>
+              <p>填仓库路径、默认分支和 test 命令。项目配置决定 Agent 能否使用 Bash、联网和 Worktree。</p>
             </article>
             <article class="guide-step reveal">
               <span class="guide-index">03</span>
               <h3>配置模型</h3>
-              <p>设置 → 模型，填 Base URL、API Key 与模型名。可接 Anthropic，也可接 DeepSeek 兼容端点；凭据只存本机。</p>
+              <p>设置 → 模型，填 Base URL、API Key 与模型名。官方端点与兼容端点都可；凭据只存本机。</p>
             </article>
             <article class="guide-step reveal">
               <span class="guide-index">04</span>
-              <h3>新建问题</h3>
-              <p>绑定项目，写清标题、复现与堆栈。点击修复，DevPilot 会在后台创建独立运行。</p>
+              <h3>接入告警</h3>
+              <p>在项目里配置 Sentry 数据源并开启自动修复，同步到的问题会按严重度与预算自动入队。</p>
             </article>
             <article class="guide-step reveal">
               <span class="guide-index">05</span>
-              <h3>审批、观察、验收</h3>
-              <p>先审方案，再让它执行。跑完看测试退出码和 patch，决定合入、重试，还是继续排查。</p>
+              <h3>审批、验收、沉淀</h3>
+              <p>先审方案，再让它执行。跑完看测试退出码与 patch，决定合并或重试；复盘确认后进入项目记忆。</p>
             </article>
           </div>
 
@@ -444,10 +570,10 @@
       <section class="section security" id="security">
         <div class="wrap">
           <div class="section-head reveal">
-            <p class="section-label">06 / 安全与边界</p>
+            <p class="section-label">08 / 安全与边界</p>
             <h2>能力有边界，改动有审批。</h2>
             <p class="section-lead">
-              DevPilot 是本地工具，不是远程 CI。它不替你合并，也不把代码上传到自己的服务。
+              DevPilot 是本地工具，不是远程 CI。它不替你合并，也不把代码或经验上传到自己的服务。
             </p>
           </div>
 
@@ -466,7 +592,7 @@
             </article>
             <article class="principle reveal">
               <h3>数据只在本机</h3>
-              <p>问题和运行记录存本地 SQLite，Agent 只连你配置的模型端点。没有账户体系，没有遥测。</p>
+              <p>问题、运行记录与项目记忆存本地 SQLite，Agent 只连你配置的模型端点。没有账户体系，没有遥测。</p>
             </article>
           </div>
 
@@ -482,11 +608,23 @@
       <section class="section faq" id="faq">
         <div class="wrap faq-wrap">
           <div class="section-head reveal">
-            <p class="section-label">07 / FAQ</p>
+            <p class="section-label">09 / FAQ</p>
             <h2>常见问题。</h2>
           </div>
 
           <div class="faq-list">
+            <details class="reveal">
+              <summary>DevPilot 用什么 Agent 框架？</summary>
+              <p>基于 Claude Agent SDK，以它作为 Agent Harness 管理会话、工具面、权限与预算。Agent 会加载仓库里的 CLAUDE.md、hooks 与团队配置，行为与本机直接使用 Claude Code 一致。</p>
+            </details>
+            <details class="reveal">
+              <summary>和直接用 Claude Code 有什么区别？</summary>
+              <p>Claude Code 是单次会话；DevPilot 把会话放进一条有状态、有审批的流水线里，并通过复盘与项目记忆把每次结论留给下一个任务。底层的 Agent 能力仍是同一套。</p>
+            </details>
+            <details class="reveal">
+              <summary>经验是怎么复用的？</summary>
+              <p>任务完成后生成复盘草稿，人工确认后投影为项目记忆。规划阶段只注入记忆索引，Agent 根据需要打开具体复盘或主题，因此上下文可控、结论可追溯。</p>
+            </details>
             <details class="reveal">
               <summary>收费吗？</summary>
               <p>应用本身免费，源码公开。模型调用费用由你的 API 服务商收取，DevPilot 只在本地记录估算成本。</p>
@@ -501,27 +639,19 @@
             </details>
             <details class="reveal">
               <summary>Agent 会自己 commit 或 push 吗？</summary>
-              <p>不会。Agent 只在任务工作区里改代码；合并、提交和推送都由你完成。执行完成后展示 diff 与测试结果。</p>
+              <p>不会。Agent 只在任务工作区里改代码；合并、提交和推送都由你完成。执行完成后展示 diff 与测试结果，合并由用户显式触发，且只发生在本地。</p>
             </details>
             <details class="reveal">
               <summary>有系统级沙箱吗？</summary>
               <p>没有。DevPilot 通过工具白名单、路径守卫、凭据路径钩子和只读 git 命令限制 Agent。Bash 与联网需要按项目显式开启。</p>
             </details>
             <details class="reveal">
-              <summary>API Key 存在哪里？</summary>
-              <p>本机 SQLite，明文保存，不会上传到 DevPilot 的任何服务。也可以在设置里清空，回退到环境变量。</p>
-            </details>
-            <details class="reveal">
-              <summary>为什么“检查更新”说发布仓库尚未创建 Release？</summary>
-              <p>检查更新读取的是 GitHub Releases，而不是仓库里的代码。仓库还没有发布 Release，或 Release 还没有版本 tag 时，就会显示这句话。发布带 tag 的 Release 后再检查即可。</p>
+              <summary>自动修复会不会失控？</summary>
+              <p>自动修复有最低严重度、最低方案置信度和每日预算三道限制；高影响假设、低置信度方案仍会转人工审批。解析不到告警对应的提交时直接停止，不会回落到默认分支。</p>
             </details>
             <details class="reveal">
               <summary>第一次打开提示“无法验证开发者”怎么办？</summary>
               <p>构建未签名。在 Finder 里右键应用图标，选择“打开”，再确认一次即可。</p>
-            </details>
-            <details class="reveal">
-              <summary>为什么修复成功的问题没有“重新修复”？</summary>
-              <p>一个问题的修复闭环只跑一次。需要重新处理时，新建一个问题，而不是复用已完成任务的运行记录。</p>
             </details>
           </div>
         </div>
@@ -530,9 +660,9 @@
       <section class="cta" id="download">
         <div class="wrap cta-inner reveal">
           <p class="section-label">现在试试</p>
-          <h2>把下一次修复，<br />变成一条可审的轨迹。</h2>
+          <h2>让团队的下一次修复，<br />复用上一次的经验。</h2>
           <p class="cta-lead">
-            下载 DevPilot，注册一个项目，从一条真实 issue 开始。方案先给你看，代码再由 Agent 改。
+            下载 DevPilot，注册一个仓库，从一条真实 issue 开始。方案先给你看，代码再由 Agent 改，结论留给下一个人。
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary btn-on-dark" href="https://github.com/Sunbridger/devpilot/releases/latest">
@@ -558,7 +688,7 @@
           <a href="https://github.com/Sunbridger/devpilot/releases" target="_blank" rel="noopener">Releases</a>
           <a href="https://github.com/Sunbridger/devpilot/issues" target="_blank" rel="noopener">Issues</a>
         </nav>
-        <p class="footer-meta">Built with Electron, React and TypeScript.</p>
+        <p class="footer-meta">Built with Electron, React, TypeScript and Claude Agent SDK.</p>
       </div>
     </footer>
 

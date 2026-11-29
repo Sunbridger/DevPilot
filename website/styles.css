@@ -440,6 +440,10 @@ h1 {
   max-width: 720px;
 }
 
+.section-label.keep-case {
+  text-transform: none;
+}
+
 .section-label {
   margin: 0 0 14px;
   color: var(--blue);
@@ -577,6 +581,14 @@ h2 {
   letter-spacing: 0.03em;
 }
 
+/* Memory */
+
+.memory-section {
+  background: var(--paper-2);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
 /* Features */
 
 .features {
@@ -595,6 +607,10 @@ h2 {
 
 .feature:first-of-type {
   margin-top: 56px;
+}
+
+.feature.reverse {
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
 }
 
 .feature.reverse .feature-copy {
