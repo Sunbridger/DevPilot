@@ -46,7 +46,7 @@ npm run package:mac                                 # build + electron-builder �
 | `packages/git` | git CLI 封装：worktree、baseline、project 注册 |
 | `packages/shared` | IPC/Zod、RPC 帧、派生阶段 `stageOf` |
 | `packages/connectors` | Sentry 适配与轮询调度（已实现，未接入 worker） |
-| `packages/knowledge` | 复盘生成 + FTS 检索（已实现，未接入 UI/流程） |
+| `packages/knowledge` | 复盘事实包 / Markdown 渲染 / 存储与检索；复盘作业与物化在 worker |
 | `apps/worker` | 装配所有包 + RPC + tick 调度 |
 | `apps/desktop` | Electron main / preload / renderer |
 

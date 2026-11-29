@@ -11,7 +11,7 @@ DevPilot 是 macOS 本地桌面应用，跑通「Issue → 独立 worktree → C
 ## 常用命令
 
 ```bash
-npm test                                            # 全量测试（133 passed / 1 skipped）
+npm test                                            # 全量测试（当前 330 passed / 1 skipped）
 npm test -- packages/core/test/transition.test.ts   # 单个文件或目录
 npm run test:watch
 npm run typecheck                                   # tsc --noEmit，覆盖 src 与 test
@@ -53,8 +53,10 @@ Worker --event 行--> Main --devpilot:event--> Renderer（React Query 失效、�
 - 自动修复：项目开启 `auto_fix` 后，worker 每轮 tick 先跑 sweep，把「该问题从未建过任务、仍 open、达到严重度阈值、在 `auto_fix_enabled_at` 之后仍出现」的问题自动入队。基线只能是 Sentry release 的 commit（release → `lastCommit.id` → 本地 `rev-parse`，缺失时按 SHA fetch 一次）；解析失败停止并写 `autofix_blocked`（`release_missing` / `release_forbidden` / `commit_missing`），绝不回落默认分支。
 - 自动任务才适用「关闭审批」：进 `PLAN_REVIEW` 后立即内部批准（`approvals.decided_by='auto'`），plan confidence 低于项目阈值则停留等人工。手工任务永远需要审批。`auto_fix` 强制 `use_worktree=1`；预算按人民币、任务 `created_at` 归本地日历日，换算逻辑在 `packages/shared/src/cost.ts`。
 - 取消：QUEUED/PLAN_REVIEW 立即取消；运行中写 `cancel_requested_at`，在下一个步骤边界生效（首版不硬杀 Agent）。
+- 复盘：任务进入 COMPLETED 后，项目开启 `auto_summary` 则自动入队 `postmortem_jobs`（独立 5 秒轮询、10 分钟租约、全局并发 1）；关闭时用户在问题详情手动生成/重试。第三个只读 Agent 只写叙述段，事实由 DB 拼装；产物为 `draft`，确认后变 `approved` 才物化到 `<userData>/memory/<projectId>/*.md`，规划时以索引注入 Plan prompt，由 Agent 用 Read 按需查阅。复盘不改变任务状态。
 - 同一 issue 只允许一个活跃任务（DB 部分唯一索引）；`tasks.enqueue` 幂等，返回已有任务 ID。
 - Worktree 是项目级开关，默认关闭。关闭时 Agent 直接在项目工作区运行，baseline/diff 仍用临时 `GIT_INDEX_FILE` 采集；开启时使用 `<userData>/worktrees/<taskId>`、分支 `devpilot/<taskId 前 8 位>`，基线是项目 `default_branch`，创建后 `worktree lock`。Diff 只含 Agent 在 baseline 之后的改动。
+- 完成后合并（仅 COMPLETED，状态机不变）：`tasks.mergeTargets` 列出目标分支与脏状态，`tasks.merge` 把 `devpilot/<taskId 前 8 位>` 合并进用户选的分支。实现分两层：`packages/git/src/merge.ts` 纯 git 原语，`apps/worker/src/task-merge.ts` 负责校验、错误码、记录与清理。目标分支被主工作区 checkout 时就地合并，工作区脏返回 `DIRTY_TREE`；否则在临时 worktree 合并后删除。冲突返回 `CONFLICT:<files>` 并 `merge --abort`；同项目合并用进程内串行锁。worktree 里遗留的改动先提交到任务分支，避免清理时丢失。结果写入 `agent_tasks.merged_at/merge_commit/merged_branch`；可选回收 worktree 与任务分支，删除失败只附 warning。
 
 ## Agent 边界（改 `packages/agent/src/policies.ts` 前必读）
 
@@ -75,7 +77,7 @@ Worker --event 行--> Main --devpilot:event--> Renderer（React Query 失效、�
 2. `apps/worker/src/bootstrap.ts` 的 `createRpcServer` 加 handler；
 3. renderer 的 `call<T>()` 与 `lib/types.ts` 加类型。
 
-main 只拦截 `app.info`、`app.pendingIssue`、`app.revealWorktree`、`updates.check`，其余透明转发 worker。`updates.check` 由 main 请求 GitHub Releases 最新版本（`RELEASES_API`），与 `app.getVersion()` 比较；无 Release 时返回 `no_release`。
+main 只拦截 `app.info`、`app.pickDirectory`、`app.pendingIssue`、`app.revealWorktree`、`updates.check`，其余透明转发 worker。`updates.check` 由 main 请求 GitHub Releases 最新版本（`RELEASES_API`），与 `app.getVersion()` 比较；无 Release 时返回 `no_release`。
 
 ## Workspace 分层
 
@@ -87,7 +89,7 @@ main 只拦截 `app.info`、`app.pendingIssue`、`app.revealWorktree`、`updates
 | `packages/git` | git CLI 封装：worktree、baseline、project 注册 |
 | `packages/shared` | IPC/Zod、RPC 帧、派生阶段 `stageOf` |
 | `packages/connectors` | Sentry HTTP 客户端、归一化与轮询调度；每个项目可配一个 Sentry 数据源 |
-| `packages/knowledge` | 复盘生成 + FTS 检索（已实现，未接入 UI/流程） |
+| `packages/knowledge` | 复盘事实包 / Markdown 渲染 / 存储与检索；复盘作业与物化在 worker |
 | `apps/worker` | 装配所有包 + RPC + tick 调度 |
 | `apps/desktop` | Electron main / preload / renderer |
 
@@ -97,7 +99,7 @@ main 只拦截 `app.info`、`app.pendingIssue`、`app.revealWorktree`、`updates
 
 ## Renderer
 
-- 自绘标题栏 + 单导航栈（无多标签）。`app/navigation.ts` 用 `useSyncExternalStore` 维护 `route/history/index`；顶部只保留返回/前进与搜索，rail 为 问题 / 项目 / 设置。项目管理在 `features/projects/projects-view.tsx`，不在设置里。
+- 自绘标题栏 + 单导航栈（无多标签）。`app/navigation.ts` 用 `useSyncExternalStore` 维护 `route/history/index`；顶部只保留返回/前进与搜索，rail 为 问题 / 项目 / 复盘 / 设置。项目管理在 `features/projects/projects-view.tsx`，不在设置里。
 - 没有独立通知模块：待审批、完成、失败直接在问题列表的 tab 中查看；rail 的问题图标显示待审批数量（`issues.stats.pendingReview`），Dock badge 同源。系统通知由 worker 的 `task_notification` 事件驱动，不落库、无已读状态。
 - 问题的筛选是主内容区表格上方的 tab；不显示左侧过滤面板。项目页也不再显示左侧列表，只有设置保留二级导航。选中的 tab 存 localStorage（`devpilot.issues.tab`），切回模块或重启后恢复；rail 当前模块用 `accent-soft` + accent 文案。
 - 问题详情保留右侧属性栏：严重度、项目、来源、次数、创建时间、来源链接与 worktree。属性栏里的严重度与项目都只读；修改走「编辑问题」弹窗（严重度 + `issues.update` 的 `projectId`）。属性栏不重复展示状态、任务等信息，也没有「复制标识」。
@@ -110,6 +112,7 @@ main 只拦截 `app.info`、`app.pendingIssue`、`app.revealWorktree`、`updates
 - 问题详情没有分段标签：六步 stepper（问题/方案/审批/修复/自测/完成）是唯一子导航。点击步骤后展示该步内容与执行日志；日志按状态事件切分，但只渲染 Agent 消息/工具/错误，状态行不展示。某一步没有 Agent 日志时不渲染日志区块；堆栈为空时不渲染折叠区。
 - Agent 的 `result` 事件携带 `usage`（`modelUsage` 汇总）。步骤标题右侧显示该步成本/token，运行卡片底部显示整条任务累计成本/token；旧运行没有 usage 时 token 显示 `—`。
 - 问题没有归档/恢复概念；有运行记录也能删除（有未结束任务时禁止），删除会一并清理任务记录与 worktree。
+- 「复盘」是一级模块（`features/postmortems/`）：顶部按项目下拉与状态筛选，列表进入详情可编辑标题/摘要/正文；草稿可确认启用、已启用可停用、可删除。问题详情的「完成」步骤只显示当前任务的复盘卡片与生成/重试入口；项目编辑弹窗内是 `auto_summary` 开关。
 - 样式：Tailwind v4 + `styles/tokens.css`，不新增零散 CSS 文件。组件基于 `@base-ui/react`、lucide、sonner、cmdk。
 
 ## 关键不变量
@@ -120,14 +123,27 @@ main 只拦截 `app.info`、`app.pendingIssue`、`app.revealWorktree`、`updates
 - 不再提供手工新建问题入口；`issues.create` 通道已移除。
 - Agent 权限是项目级配置（Bash/联网/Worktree），不要重新引入 OS 沙箱。
 - Agent 不 commit/push/merge/checkout 用户分支，只在任务 worktree 内工作；**用户**可在任务完成后显式触发「合并到分支」（worker 执行本地 `git merge --no-ff`，不 push、不切换当前分支、不开 PR）。目标分支被主工作区 checkout 时要求工作区干净；否则在临时 worktree 里合并。冲突自动 `merge --abort` 回滚。
+- 复盘不改变任务状态；`draft` / `archived` 永不进入规划索引；复盘 Agent 只读（Read/Grep/Glob），Plan 阶段放行的内存目录只读。
 - 时间戳统一 epoch ms INTEGER；SQLite WAL + `busy_timeout=5000`。
 - 测试运行方式不要改成系统 Node（ABI 原因见上）。
 - 首次启动会种入示例项目/问题/demo-repo（`app_settings.demo_seeded`），设置页可一键移除且不再自动种入。
+
+## 官网
+
+`website/` 是纯静态站点（HTML + CSS + JS），由 `.github/workflows/pages.yml` 在 `website/**` 变更推送 main 时发布到 GitHub Pages，不参与 `npm run build` 与测试。
+
+```bash
+python3 -m http.server 8766 --directory website   # 本地预览 http://127.0.0.1:8766
+```
 
 ## 参考文档
 
 - `docs/superpowers/specs/2026-11-26-ui-simplification-design.md`：当前壳层与问题列表的权威设计（单导航栈、无看板、无代理页、项目独立、统计在设置）。
 - `docs/superpowers/specs/2026-11-26-devpilot-multica-refactor-design.md`：早期 UI 设计；多标签、看板、代理页部分已被上面的简化设计取代。
 - `docs/superpowers/plans/2026-11-26-devpilot-mvp.md`：MVP 实施计划与全局硬约束。
+- `docs/superpowers/specs/2026-11-27-verification-stage-design.html`：自测阶段的判定与展示契约（只看改动后退出码，baseline 仅记录）。
+- `docs/superpowers/specs/2026-11-27-sentry-connector-design.md`：数据源模型、归一化与轮询调度。
+- `docs/superpowers/specs/2026-11-28-project-autofix-design.md` 与 `docs/superpowers/plans/2026-11-28-project-autofix.md`：自动修复的入队条件、release 基线与预算。
+- `docs/superpowers/specs/2026-11-28-task-merge-design.html` 与 `docs/superpowers/plans/2026-11-28-task-merge.md`：完成任务合并的错误码、回滚与清理规则。
 - `.superpowers/sdd/2026-11-26-devpilot-mvp/progress.md`：逐任务决策记录（"Ruling"），解释为何用 child_process 而非 utilityProcess、为何 externalize 规则如此、哪些缺口被有意推迟。改架构前先读。
 - `spikes/` 是历史实验脚本，不参与构建与测试。
