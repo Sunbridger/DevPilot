@@ -23,6 +23,7 @@ import { SOURCE_LABEL, STAGE_LABEL, TRIGGER_LABEL } from "../../lib/labels.ts";
 import type { IssueStage } from "@devpilot/shared";
 import type { TaskStatus } from "../../lib/types.ts";
 import { humanError } from "../../lib/errors.ts";
+import { isRunningTaskStatus } from "../../lib/issue-status.ts";
 import { usageFromEvents } from "../../lib/usage.ts";
 import {
   deepSeekCostFromEvents,
@@ -223,6 +224,9 @@ export function IssueDetailView({
           <StatusIcon
             stage={headerState.stage}
             cancelled={"cancelled" in headerState ? headerState.cancelled : false}
+            running={
+              activeTask ? isRunningTaskStatus(activeTask.status) : false
+            }
             size={14}
           />
           <span className="font-medium text-ink-2">{headerState.label}</span>

@@ -6,6 +6,8 @@ import { navActions } from "../../app/navigation.ts";
 import {
   hasActiveTask,
   isIssueCancelled,
+  isRunningTaskStatus,
+  issueStatus,
   issueStatusLabel,
   issueStatusStage,
 } from "../../lib/issue-status.ts";
@@ -163,6 +165,7 @@ export function IssueList({
                   <StatusIcon
                     stage={issueStatusStage(issue)}
                     cancelled={isIssueCancelled(issue)}
+                    running={isRunningTaskStatus(issueStatus(issue))}
                     size={14}
                   />
                   {issueStatusLabel(issue)}

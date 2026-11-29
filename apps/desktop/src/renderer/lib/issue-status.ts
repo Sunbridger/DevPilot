@@ -41,6 +41,18 @@ export function isActiveTaskStatus(status: TaskStatus | null): boolean {
   return status !== null && ACTIVE_STATUSES.has(status);
 }
 
+const RUNNING_STATUSES = new Set<TaskStatus>([
+  "PREPARING",
+  "PLANNING",
+  "EXECUTING",
+  "VERIFYING",
+]);
+
+/** 真正在跑的子状态；等待审批/排队不转圈。 */
+export function isRunningTaskStatus(status: TaskStatus | null): boolean {
+  return status !== null && RUNNING_STATUSES.has(status);
+}
+
 /** 是否还有未结束的修复任务；决定问题能否删除。 */
 export function hasActiveTask(issue: IssueStatusInput): boolean {
   return isActiveTaskStatus(issueStatus(issue));

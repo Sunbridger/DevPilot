@@ -79,6 +79,13 @@ describe("IssueList 行操作菜单", () => {
     };
   });
 
+  it("spins the row status while a sub-state is running", () => {
+    const { container } = renderList([
+      issue({ latestTaskStatus: "PLANNING" }),
+    ]);
+    expect(container.querySelector(".status-spin")).toBeTruthy();
+  });
+
   it("点击「编辑问题」打开编辑弹窗，不跳转详情页", async () => {
     const user = userEvent.setup();
     renderList([issue()]);

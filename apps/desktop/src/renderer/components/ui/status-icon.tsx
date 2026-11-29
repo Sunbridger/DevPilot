@@ -17,6 +17,7 @@ export function StatusIcon({
   className,
   size = 14,
   animated,
+  running,
 }: {
   stage: IssueStage;
   cancelled?: boolean;
@@ -24,10 +25,14 @@ export function StatusIcon({
   size?: number;
   /** 默认让执行中/自测中的图标旋转；传 false 可关闭 */
   animated?: boolean;
+  /** 子状态正在运行：即使属于 plan_review/todo 也显示转圈 */
+  running?: boolean;
 }) {
   const key = cancelled ? "cancelled" : stage;
   const spinning =
-    animated ?? (key === "executing" || key === "verifying");
+    animated ?? (running === true || key === "executing" || key === "verifying");
+  const shape =
+    running && (key === "todo" || key === "plan_review") ? "executing" : key;
   return (
     <svg
       viewBox="0 0 16 16"
@@ -36,7 +41,7 @@ export function StatusIcon({
       className={cn("shrink-0", TONE[key], spinning && "status-spin", className)}
       aria-hidden
     >
-      {key === "todo" && (
+      {shape === "todo" && (
         <circle
           cx="8"
           cy="8"
@@ -47,38 +52,38 @@ export function StatusIcon({
           strokeDasharray="2.2 2"
         />
       )}
-      {key === "plan_review" && (
+      {shape === "plan_review" && (
         <>
           <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
           <circle cx="8" cy="8" r="2.2" fill="currentColor" />
         </>
       )}
-      {key === "executing" && (
+      {shape === "executing" && (
         <>
           <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.35" />
           <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </>
       )}
-      {key === "verifying" && (
+      {shape === "verifying" && (
         <>
           <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.35" />
           <path d="M8 2a6 6 0 0 1 5.2 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           <circle cx="8" cy="8" r="1.6" fill="currentColor" />
         </>
       )}
-      {key === "completed" && (
+      {shape === "completed" && (
         <>
           <circle cx="8" cy="8" r="6.2" fill="currentColor" />
           <path d="M5.2 8.1 7.1 10l3.8-4" fill="none" stroke="var(--surface)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
         </>
       )}
-      {key === "failed" && (
+      {shape === "failed" && (
         <>
           <circle cx="8" cy="8" r="6.2" fill="currentColor" />
           <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="var(--surface)" strokeWidth="1.6" strokeLinecap="round" />
         </>
       )}
-      {key === "cancelled" && (
+      {shape === "cancelled" && (
         <>
           <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" />
           <path d="M4.2 11.8 11.8 4.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />

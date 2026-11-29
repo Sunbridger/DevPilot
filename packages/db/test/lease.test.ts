@@ -13,6 +13,16 @@ describe("task lease", () => {
     expect(b).toBeNull();
   });
 
+  it("a restarted worker with the same owner reclaims its lease", async () => {
+    const { tasks } = seededDb();
+    await tasks.create({ id: "t1", issueId: "i1", projectId: "p1" });
+    await tasks.acquireLease("t1", "local-worker", 5000, NOW);
+
+    const again = await tasks.acquireLease("t1", "local-worker", 5000, NOW + 1);
+    expect(again).not.toBeNull();
+    expect(again?.generation).toBe(2);
+  });
+
   it("expired lease can be taken over, generation increments", async () => {
     const { tasks } = seededDb();
     await tasks.create({ id: "t1", issueId: "i1", projectId: "p1" });

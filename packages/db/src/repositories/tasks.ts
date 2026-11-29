@@ -65,10 +65,10 @@ export class TaskRepo {
                 version = version + 1, updated_at = ?
           WHERE id = ?
             AND status NOT IN ${TERMINAL}
-            AND (lease_until IS NULL OR lease_until < ?)
+            AND (lease_until IS NULL OR lease_until < ? OR lease_owner = ?)
           RETURNING lease_generation`,
       )
-      .get(owner, now + ttlMs, now, taskId, now) as
+      .get(owner, now + ttlMs, now, taskId, now, owner) as
       | { lease_generation: number }
       | undefined;
 
