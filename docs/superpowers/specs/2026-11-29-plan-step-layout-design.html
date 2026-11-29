@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>DevPilot · 方案步骤布局重设计（提案）</title>
+<style>
+  :root {
+    --ink: #1b1b1f; --ink-2: #4b4b55; --ink-3: #7a7a86; --ink-faint: #a3a3ad;
+    --line: #e5e5ea; --line-soft: #eeeef2; --bg: #fbfbfc; --card: #fff;
+    --accent: #2f6df6; --accent-soft: #eef3ff;
+    --warn: #b45309; --warn-soft: #fff7ed;
+    --danger: #b42318; --danger-soft: #fef3f2;
+    --ok: #067647; --ok-soft: #ecfdf3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
+  main { max-width: 1060px; margin: 0 auto; padding: 48px 28px 96px; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 44px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 24px 0 8px; }
+  p { margin: 8px 0; color: var(--ink-2); }
+  ul, ol { margin: 8px 0; padding-left: 22px; color: var(--ink-2); }
+  li { margin: 4px 0; }
+  code, .mono { font-family: var(--mono); font-size: 13px; }
+  code { background: #f3f3f6; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  pre { background: #14141a; color: #e8e8ef; padding: 14px 16px; border-radius: 10px; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; }
+  .meta { color: var(--ink-3); font-size: 13px; margin-bottom: 28px; }
+  .meta b { color: var(--ink-2); font-weight: 500; }
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; color: var(--ink-2); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+  td { color: var(--ink-2); }
+  .muted { color: var(--ink-3); font-size: 12.5px; }
+
+  /* mockups */
+  .mock { background: #f2f3f5; border-radius: 14px; padding: 18px; margin: 16px 0; }
+  .mock-inner { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .mock-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line-soft); }
+  .mock-icon { width: 28px; height: 28px; border-radius: 6px; background: #eef0f3; display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--ink-3); }
+  .mock-title { font-weight: 600; font-size: 14px; }
+  .pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 7px; font-size: 11px; border: 1px solid var(--line); color: var(--ink-3); background: #f6f6f8; }
+  .pill.ok { border-color: #b7e4c8; background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { border-color: #f2d3a7; background: var(--warn-soft); color: var(--warn); }
+  .pill.danger { border-color: #f3c1bc; background: var(--danger-soft); color: var(--danger); }
+  .mock-desc { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+  .mock-body { padding: 16px; }
+  .mock-summary { font-size: 13.5px; line-height: 1.75; color: var(--ink-2); }
+  .mock-root { margin-top: 8px; font-size: 12.5px; color: var(--ink-3); }
+  .mock-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+  .btn { border-radius: 7px; padding: 5px 12px; font-size: 12px; border: 1px solid var(--line); background: #fff; color: var(--ink-2); }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--ink-3); }
+  .tabs { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--line); padding: 0 12px; background: #fff; }
+  .tab { padding: 10px 8px; font-size: 12.5px; color: var(--ink-3); border-bottom: 2px solid transparent; }
+  .tab.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 500; }
+  .tab .count { font-size: 11px; background: #f0f1f4; border-radius: 999px; padding: 0 5px; margin-left: 4px; }
+  .panel { padding: 16px; min-height: 150px; }
+  .panel-row { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px dashed var(--line-soft); }
+  .panel-row:last-child { border-bottom: 0; }
+  .panel-k { width: 70px; flex: none; color: var(--ink-3); font-size: 12px; }
+  .panel-v { min-width: 0; color: var(--ink-2); font-size: 12.5px; }
+  .split { display: grid; grid-template-columns: 1.65fr 1fr; gap: 12px; }
+  .side-card { border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 12px 14px; margin-bottom: 8px; font-size: 12.5px; color: var(--ink-2); }
+  .side-card .side-head { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--ink); margin-bottom: 4px; }
+  .side-card .side-head .chev { margin-left: auto; color: var(--ink-3); }
+  .doc { padding: 18px 20px; }
+  .doc h4 { margin: 18px 0 6px; font-size: 13px; color: var(--ink); }
+  .doc p { font-size: 12.5px; margin: 4px 0; }
+  .doc-nav { display: flex; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-3); }
+  .doc-nav b { color: var(--accent); }
+  .appendix { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+  .story { display: grid; gap: 8px; margin: 12px 0; }
+  .story .line { display: grid; grid-template-columns: 24px 1fr; gap: 8px; font-size: 13px; color: var(--ink-2); }
+  .story .n { width: 20px; height: 20px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; display: flex; align-items: center; justify-content: center; margin-top: 3px; }
+  @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>方案步骤 · 布局重设计</h1>
+  <p class="meta">
+    日期 <b>2026-11-29</b> · 状态 <b>提案，未改代码</b> · 范围
+    <code>问题详情 → 方案步骤</code>
+  </p>
+
+  <h2>1. 现在的五个模块</h2>
+  <p>修复方案 / 参考复盘 / 方案讨论 / 模型提示词 / 执行日志，五个等宽卡片纵向堆叠。</p>
+  <table>
+    <tr><th>问题</th><th>用户感受</th></tr>
+    <tr><td>五张卡权重相同</td><td>方案和日志看起来一样重要，扫不出重点</td></tr>
+    <tr><td>方案默认折叠时只剩标题</td><td>“这个方案到底改什么”需要再点一次</td></tr>
+    <tr><td>右侧说明长短不一</td><td>参考复盘的说明是一句话，方案是统计，日志是用途，层次混乱</td></tr>
+    <tr><td>诊断信息占一半高度</td><td>提示词/日志属于排查材料，却和方案平级</td></tr>
+    <tr><td>批准动作在页面右上角</td><td>和方案内容脱节，需要来回看</td></tr>
+  </table>
+  <div class="callout warn">
+    <b>目标：3 秒内回答四个问题。</b>
+    需不需要我？方案做什么？风险是什么？证据在哪里？
+  </div>
+
+  <h2>2. 三种布局方向</h2>
+
+  <h3>方案 A · 决策摘要 + 标签页（推荐）</h3>
+  <p>方案摘要始终可见，其余四块降级为标签页；一屏只有一个主内容。</p>
+  <div class="mock">
+    <div class="mock-inner">
+      <div class="mock-head">
+        <span class="mock-icon">▤</span>
+        <span class="mock-title">修复方案</span>
+        <span class="pill ok">高置信度</span>
+        <span class="mock-desc">2 个拟改文件 · 4 步</span>
+      </div>
+      <div class="mock-body">
+        <div class="mock-summary">
+          该问题不是缺陷，而是测试台第 25 号演示项「网络请求失败」的预期输出。
+          建议不改业务代码，在 Sentry 侧按演示标签归档降噪。
+        </div>
+        <div class="mock-root">根因：fetch 指向 example.com，必然被 CORS 拒绝；异常被 handleRun 原样抛出，属演示链路。</div>
+        <div class="mock-actions">
+          <button class="btn ghost">查看完整方案</button>
+          <span style="flex:1"></span>
+          <button class="btn primary">批准并执行</button>
+        </div>
+      </div>
+      <div class="tabs">
+        <span class="tab">参考复盘 <span class="count">2</span></span>
+        <span class="tab active">方案讨论 <span class="count">1</span></span>
+        <span class="tab">模型提示词 <span class="count">1</span></span>
+        <span class="tab">执行日志 <span class="count">22</span></span>
+      </div>
+      <div class="panel">
+        <div class="panel-row"><span class="panel-k">第 1 版</span><span class="panel-v">已批准 · auto-approved · 5 分钟前</span></div>
+        <div class="panel-row"><span class="panel-k">讨论</span><span class="panel-v">对方案有疑问时直接评论，会驳回并重新规划。</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="tabs" style="border:0;padding:0;margin:0"></div>
+  <table>
+    <tr><th>优点</th><th>代价</th></tr>
+    <tr>
+      <td>方案和决策始终在最上面；诊断材料按需打开；一屏不拥挤；现有组件改动最小</td>
+      <td>参考复盘/日志需要切换标签，不能同时看到</td>
+    </tr>
+  </table>
+
+  <h3>方案 B · 左方案 + 右证据栏</h3>
+  <p>方案作为主文档，参考、讨论、提示词、日志放右侧竖排，适合宽屏同时对照。</p>
+  <div class="mock">
+    <div class="mock-inner">
+      <div class="split">
+        <div class="doc">
+          <div class="mock-head" style="padding:0 0 10px;border-bottom:0">
+            <span class="mock-icon">▤</span><span class="mock-title">修复方案</span><span class="pill ok">高置信度</span>
+          </div>
+          <p><b>摘要</b> 测试台第 25 号演示项的预期输出，不改业务代码。</p>
+          <h4>根因</h4><p>fetch 指向 example.com 必然被 CORS 拒绝，异常被原样抛出。</p>
+          <h4>拟改文件</h4><p>src/demos/NetworkErrorDemo.tsx · src/App.tsx</p>
+          <h4>步骤</h4><p>1. 不改代码 2. Sentry 侧按 app 标签归档</p>
+          <div class="mock-actions"><button class="btn primary">批准并执行</button><button class="btn ghost">查看测试计划</button></div>
+        </div>
+        <div>
+          <div class="side-card"><div class="side-head">参考复盘 <span class="pill">2</span><span class="chev">⌄</span></div>2 条规划时注入的快照</div>
+          <div class="side-card"><div class="side-head">方案讨论 <span class="pill">1</span><span class="chev">⌄</span></div>历史审批反馈</div>
+          <div class="side-card"><div class="side-head">模型提示词 <span class="pill">1</span><span class="chev">⌄</span></div>每次模型调用</div>
+          <div class="side-card"><div class="side-head">执行日志 <span class="pill">22</span><span class="chev">⌄</span></div>Agent 消息、工具与错误</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <table>
+    <tr><th>优点</th><th>代价</th></tr>
+    <tr>
+      <td>方案和证据可以同时对照；讨论始终可见</td>
+      <td>右侧栏挤压方案正文；和问题详情已有的右侧属性栏叠加，横向空间紧张；窄屏要重新堆叠</td>
+    </tr>
+  </table>
+
+  <h3>方案 C · 单文档 + 目录</h3>
+  <p>把方案写成一篇文档：顶部目录锚点，正文连续滚动；提示词/日志放文末附录。</p>
+  <div class="mock">
+    <div class="mock-inner">
+      <div class="doc-nav"><b>摘要</b><span>根因</span><span>拟改文件</span><span>步骤</span><span>测试计划</span><span>风险</span><span>附录</span></div>
+      <div class="doc">
+        <h4>摘要</h4><p>测试台第 25 号演示项的预期输出，建议归档而非改代码。</p>
+        <h4>根因</h4><p>fetch 到 example.com 被 CORS 拒绝，异常被 handleRun 原样抛出。</p>
+        <h4>拟改文件</h4><p>src/demos/NetworkErrorDemo.tsx · src/App.tsx</p>
+        <div class="appendix">
+          <p class="muted">附录：参考复盘 2 · 方案讨论 1 · 模型提示词 1 · 执行日志 22</p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <table>
+    <tr><th>优点</th><th>代价</th></tr>
+    <tr>
+      <td>阅读最顺，像评审一份文档；复制、打印都自然</td>
+      <td>日志/讨论需要滚到底部；长方案要滚很久；现有卡片式交互要整体重写</td>
+    </tr>
+  </table>
+
+  <h2>3. 对比与推荐</h2>
+  <table>
+    <tr><th>维度</th><th>A 摘要 + 标签页</th><th>B 左方案 + 右证据</th><th>C 单文档</th></tr>
+    <tr><td>3 秒看懂方案</td><td>高</td><td>高</td><td>中（要滚）</td></tr>
+    <tr><td>同时对照证据</td><td>中</td><td>高</td><td>低</td></tr>
+    <tr><td>窄屏适配</td><td>好</td><td>差</td><td>好</td></tr>
+    <tr><td>改动量</td><td>小</td><td>中</td><td>大</td></tr>
+    <tr><td>与现有交互一致</td><td>高</td><td>中</td><td>低</td></tr>
+  </table>
+  <div class="callout ok">
+    <b>推荐 A。</b>把「修复方案」升级为始终可见的决策摘要，其余四块合并成一个标签区。
+    这样用户第一眼看到的是方案、置信度和批准动作；需要查证据时再切到参考/讨论/提示词/日志。
+  </div>
+
+  <h2>4. 推荐方案的具体规则</h2>
+
+  <h3>4.1 顶部决策摘要（始终可见）</h3>
+  <div class="story">
+    <div class="line"><span class="n">1</span><span><b>第一行</b>：图标 + 修复方案 + 状态标签 + 右侧统计（X 个拟改文件 · Y 步）。</span></div>
+    <div class="line"><span class="n">2</span><span><b>第二块</b>：方案摘要，最多 3 行；超出显示「展开」。</span></div>
+    <div class="line"><span class="n">3</span><span><b>第三块</b>：根因一句话；如果有高影响假设，追加一条黄条摘要，而不是整条警告卡。</span></div>
+    <div class="line"><span class="n">4</span><span><b>底部</b>：左侧「查看完整方案」，右侧主操作「批准并执行」；blocked 时只显示失败原因。</span></div>
+  </div>
+  <p class="muted">
+    完整方案展开后包含：根因与证据、拟改文件、步骤、备选方案、测试计划、风险；不再套一层卡片，直接在摘要下方展开。
+  </p>
+
+  <h3>4.2 次级标签区</h3>
+  <table>
+    <tr><th>标签</th><th>内容</th><th>显示规则</th></tr>
+    <tr><td>参考复盘</td><td>规划时注入的快照；已读取/仅索引</td><td>数量为 0 时隐藏标签</td></tr>
+    <tr><td>方案讨论</td><td>历史审批评论 + 当前评论框</td><td>始终显示；待审批时默认选中</td></tr>
+    <tr><td>模型提示词</td><td>每次模型调用的完整 prompt</td><td>数量为 0 时隐藏标签</td></tr>
+    <tr><td>执行日志</td><td>Agent 消息、工具、错误；保留全屏</td><td>始终显示；运行中/完成后默认选中</td></tr>
+  </table>
+  <p>
+    标签头部保留数量；内容区只渲染当前标签，不再五张卡同时展开。
+    日志标签内部仍保留单行折叠；提示词标签内部按调用折叠。
+  </p>
+
+  <h3>4.3 按任务状态切换默认视图</h3>
+  <table>
+    <tr><th>任务状态</th><th>默认</th></tr>
+    <tr><td>PLAN_REVIEW（等待审批）</td><td>摘要展开；如果有反馈或 gate 提示，选中「方案讨论」，否则选中「参考复盘」；批准动作在摘要底部</td></tr>
+    <tr><td>EXECUTING / VERIFYING</td><td>摘要折叠到根因；默认选中「执行日志」</td></tr>
+    <tr><td>COMPLETED</td><td>摘要只读展示；默认选中「执行日志」；参考复盘可查</td></tr>
+    <tr><td>FAILED</td><td>摘要顶部显示失败原因；默认选中「执行日志」</td></tr>
+  </table>
+
+  <h3>4.4 空状态</h3>
+  <ul>
+    <li>没有命中复盘：隐藏「参考复盘」标签，不显示空卡。</li>
+    <li>没有模型提示词：隐藏「模型提示词」标签。</li>
+    <li>没有日志：执行日志显示一句「本次没有 Agent 日志」，标签仍保留。</li>
+    <li>方案未生成：只显示一块「方案尚未生成」的占位，不渲染标签区。</li>
+  </ul>
+
+  <h2>5. 与现状的差异</h2>
+  <table>
+    <tr><th>现在</th><th>改后</th></tr>
+    <tr><td>五个可折叠卡片纵向排列</td><td>一个决策摘要 + 一个标签区</td></tr>
+    <tr><td>方案摘要藏在折叠里</td><td>摘要和根因始终可见</td></tr>
+    <tr><td>置信度/人工确认只在头部标签</td><td>摘要第一行直接显示状态；gate 用一行黄条解释</td></tr>
+    <tr><td>批准按钮在页面右上角</td><td>摘要底部保留主操作，页面头部按钮可保留为快捷入口</td></tr>
+    <tr><td>参考/讨论/提示词/日志各占一张卡</td><td>统一切换，减少垂直噪音</td></tr>
+  </table>
+
+  <h2>6. 需要确认的点</h2>
+  <ol>
+    <li>方案 A 的标签默认值是否按 4.3 的规则切换？</li>
+    <li>批准按钮是否需要从页面右上角移到摘要底部（或两处都保留）？</li>
+    <li>标签区是否允许同时展开多个（例如桌面端分栏），还是坚持一次只看一个？</li>
+  </ol>
+</main>
+</body>
+</html>

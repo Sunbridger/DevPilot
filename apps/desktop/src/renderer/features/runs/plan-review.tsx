@@ -86,10 +86,20 @@ export function PlanGateNotice({ plan }: { plan: FixPlan }) {
   );
 }
 
-export function PlanDetails({ plan }: { plan: FixPlan }) {
+export function PlanDetails({
+  plan,
+  onApprove,
+  approving,
+  approveDisabled,
+}: {
+  plan: FixPlan;
+  onApprove?: () => void;
+  approving?: boolean;
+  approveDisabled?: boolean;
+}) {
   const confidence = CONFIDENCE[plan.rootCause.confidence] ?? CONFIDENCE.low!;
   const gate = planGate(plan);
-  const [collapsed, setCollapsed] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const badge = gate.disabled
     ? { label: "无法执行", tone: "danger" as const }
     : gate.advisory
@@ -101,8 +111,8 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
       <header className="border-b border-line-soft">
         <button
           type="button"
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed((value) => !value)}
+          aria-expanded={detailsOpen}
+          onClick={() => setDetailsOpen((value) => !value)}
           className="flex w-full cursor-pointer flex-wrap items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
         >
           <FileText className="size-4 shrink-0 text-ink-3" />
@@ -123,20 +133,45 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
           <span className="ml-auto font-mono text-caption text-ink-3 tabular">
             {plan.files.length} 个拟改文件 · {plan.steps.length} 步
           </span>
-          {collapsed ? (
-            <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
-          ) : (
+          {detailsOpen ? (
             <ChevronUp className="size-3.5 shrink-0 text-ink-3" />
+          ) : (
+            <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
           )}
         </button>
       </header>
 
-      {collapsed ? null : (
-        <div className="flex max-w-[840px] flex-col gap-5 px-5 py-5">
-          <Markdown className="text-body leading-6 text-ink">
-            {plan.summary}
-          </Markdown>
+      <div className="flex max-w-[840px] flex-col gap-3 px-5 py-4">
+        <Markdown className="text-body leading-6 text-ink">
+          {plan.summary}
+        </Markdown>
+        <p className="line-clamp-2 text-caption leading-5 text-ink-3">
+          根因：{plan.rootCause.statement}
+        </p>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => setDetailsOpen((value) => !value)}
+          >
+            {detailsOpen ? "收起完整方案" : "查看完整方案"}
+          </Button>
+          {onApprove ? (
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={approving || approveDisabled || gate.disabled}
+              onClick={onApprove}
+            >
+              {approving ? <Spinner className="size-3.5" /> : null}
+              批准并执行
+            </Button>
+          ) : null}
+        </div>
+      </div>
 
+      {detailsOpen ? (
+        <div className="flex max-w-[840px] flex-col gap-5 border-t border-line-soft px-5 py-5">
           {plan.blocked ? (
             <section className="rounded-control border border-danger/25 bg-danger-soft px-4 py-3">
               <p className="text-label font-medium text-danger">
@@ -283,7 +318,7 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
             </ul>
           </section>
         </div>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -296,14 +331,17 @@ export function PlanDiscussion({
   task,
   draft,
   onDraftChange,
+  embedded = false,
 }: {
   task: TaskDetail;
   draft: string;
   onDraftChange: (value: string) => void;
+  embedded?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const closed = !embedded && collapsed;
   const pending = task.status === "PLAN_REVIEW";
   const history = (task.planHistory ?? []).filter((entry) => entry.comment);
 
@@ -336,8 +374,18 @@ export function PlanDiscussion({
   }
 
   return (
-    <section className="overflow-hidden rounded-card border border-line bg-surface">
-      <header className="border-b border-line-soft">
+    <section
+      className={
+        embedded
+          ? ""
+          : "overflow-hidden rounded-card border border-line bg-surface"
+      }
+    >
+      <header
+        className={
+          embedded ? "hidden" : "border-b border-line-soft"
+        }
+      >
         <button
           type="button"
           aria-expanded={!collapsed}
@@ -362,7 +410,7 @@ export function PlanDiscussion({
         </button>
       </header>
 
-      {collapsed ? null : (
+      {closed ? null : (
       <>
       <div className="px-4 py-3">
         {history.length === 0 ? (

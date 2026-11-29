@@ -397,6 +397,8 @@ export function IssueDetailView({
               taskId={taskId}
               planDraft={planDraft}
               onPlanDraftChange={setPlanDraft}
+              onApprove={() => void approvePlan()}
+              approving={approving}
             />
           </div>
         </div>

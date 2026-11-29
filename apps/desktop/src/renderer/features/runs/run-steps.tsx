@@ -24,6 +24,7 @@ import { Button } from "../../components/ui/button.tsx";
 import { Card, SectionTitle } from "../../components/ui/card.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
+import { cn } from "../../lib/utils.ts";
 import { Stepper } from "./stepper.tsx";
 import {
   PlanDetails,
@@ -53,11 +54,15 @@ export function RunSteps({
   taskId,
   planDraft,
   onPlanDraftChange,
+  onApprove,
+  approving,
 }: {
   issue: IssueDetail;
   taskId?: string;
   planDraft: string;
   onPlanDraftChange: (value: string) => void;
+  onApprove?: () => void;
+  approving?: boolean;
 }) {
   const current =
     (taskId ? issue.tasks.find((task) => task.id === taskId) : undefined) ??
@@ -155,11 +160,16 @@ export function RunSteps({
           task={task}
           events={events}
           useWorktree={useWorktree}
+          onApprove={onApprove}
+          approving={approving}
+        />
+        <StepPanels
+          task={task}
+          events={eventsForStep(events, step)}
+          planStep={step === 1 && Boolean(task.plan)}
           draft={planDraft}
           onDraftChange={onPlanDraftChange}
         />
-        <PromptLogs events={eventsForStep(events, step)} />
-        <StepLogs key={step} events={eventsForStep(events, step)} />
       </div>
     </Card>
   );
@@ -171,16 +181,16 @@ function StepBody({
   task,
   events,
   useWorktree,
-  draft,
-  onDraftChange,
+  onApprove,
+  approving,
 }: {
   step: number;
   issue: IssueDetail;
   task: TaskDetail;
   events: TaskEvent[];
   useWorktree: boolean;
-  draft: string;
-  onDraftChange: (value: string) => void;
+  onApprove?: () => void;
+  approving?: boolean;
 }) {
   switch (step) {
     case 0:
@@ -188,14 +198,13 @@ function StepBody({
     case 1:
       return task.plan ? (
         <div className="flex flex-col gap-3">
-          <PlanDetails plan={task.plan} />
-          <PlanGateNotice plan={task.plan} />
-          <MemoryRefsCard refs={memoryRefsFromEvents(events)} />
-          <PlanDiscussion
-            task={task}
-            draft={draft}
-            onDraftChange={onDraftChange}
+          <PlanDetails
+            plan={task.plan}
+            onApprove={onApprove}
+            approving={approving}
+            approveDisabled={task.status !== "PLAN_REVIEW"}
           />
+          <PlanGateNotice plan={task.plan} />
         </div>
       ) : (
         <Waiting text="方案尚未生成。生成后会出现在这里。" />
@@ -370,10 +379,118 @@ function FailureNotice({
   );
 }
 
-function StepLogs({ events }: { events: TaskEvent[] }) {
+type StepPanelKey = "memory" | "discussion" | "prompts" | "logs";
+
+function StepPanels({
+  task,
+  events,
+  planStep,
+  draft,
+  onDraftChange,
+}: {
+  task: TaskDetail;
+  events: TaskEvent[];
+  planStep: boolean;
+  draft: string;
+  onDraftChange: (value: string) => void;
+}) {
+  const refs = memoryRefsFromEvents(events);
+  const promptCount = events.filter((event) => event.kind === "prompt").length;
+  const logCount = agentLogEvents(events).length;
+  const discussionCount = (task.planHistory ?? []).filter(
+    (entry) => entry.comment,
+  ).length;
+
+  const tabs: Array<{ key: StepPanelKey; label: string; count: number }> = [
+    ...(planStep && refs.length > 0
+      ? [{ key: "memory" as const, label: "参考复盘", count: refs.length }]
+      : []),
+    ...(planStep
+      ? [
+          {
+            key: "discussion" as const,
+            label: "方案讨论",
+            count: discussionCount,
+          },
+        ]
+      : []),
+    ...(promptCount > 0
+      ? [{ key: "prompts" as const, label: "模型提示词", count: promptCount }]
+      : []),
+    { key: "logs", label: "执行日志", count: logCount },
+  ];
+
+  const defaultTab: StepPanelKey =
+    planStep && task.status === "PLAN_REVIEW"
+      ? discussionCount > 0
+        ? "discussion"
+        : refs.length > 0
+          ? "memory"
+          : "discussion"
+      : "logs";
+  const [active, setActive] = useState<StepPanelKey>(defaultTab);
+  useEffect(() => {
+    setActive(defaultTab);
+  }, [task.id, task.status, defaultTab]);
+
+  return (
+    <section className="overflow-hidden rounded-card border border-line bg-surface">
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-line px-2">
+        {tabs.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setActive(tab.key)}
+            className={cn(
+              "relative flex h-10 shrink-0 items-center gap-1.5 px-2 text-caption transition-colors",
+              active === tab.key
+                ? "font-medium text-ink"
+                : "text-ink-3 hover:text-ink",
+            )}
+          >
+            {tab.label}
+            <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
+              {tab.count}
+            </span>
+            {active === tab.key ? (
+              <span className="absolute right-2 bottom-0 left-2 h-0.5 rounded-full bg-accent" />
+            ) : null}
+          </button>
+        ))}
+      </div>
+      <div className="p-4">
+        {active === "memory" ? (
+          <MemoryRefsCard refs={refs} embedded />
+        ) : active === "discussion" ? (
+          <PlanDiscussion
+            task={task}
+            draft={draft}
+            onDraftChange={onDraftChange}
+            embedded
+          />
+        ) : active === "prompts" ? (
+          <PromptLogs events={events} embedded />
+        ) : logCount === 0 ? (
+          <p className="text-caption text-ink-3">本次没有 Agent 日志。</p>
+        ) : (
+          <StepLogs events={events} embedded />
+        )}
+      </div>
+    </section>
+  );
+}
+
+function StepLogs({
+  events,
+  embedded = false,
+}: {
+  events: TaskEvent[];
+  embedded?: boolean;
+}) {
   const visible = agentLogEvents(events);
   const [open, setOpen] = useState(false);
   const [full, setFull] = useState(false);
+  const expanded = embedded || open;
 
   useEffect(() => {
     if (!full) return;
@@ -389,7 +506,13 @@ function StepLogs({ events }: { events: TaskEvent[] }) {
 
   return (
     <>
-      <section className="overflow-hidden rounded-card border border-line bg-surface">
+      <section
+        className={
+          embedded
+            ? ""
+            : "overflow-hidden rounded-card border border-line bg-surface"
+        }
+      >
         <div
           role="button"
           tabIndex={0}
@@ -401,7 +524,11 @@ function StepLogs({ events }: { events: TaskEvent[] }) {
               setOpen((value) => !value);
             }
           }}
-          className="flex cursor-pointer items-center gap-2 px-4 py-2.5 hover:bg-surface-hover"
+          className={
+            embedded
+              ? "hidden"
+              : "flex cursor-pointer items-center gap-2 px-4 py-2.5 hover:bg-surface-hover"
+          }
         >
           <Terminal className="size-4 shrink-0 text-ink-3" />
           <span className="text-label font-semibold text-ink">执行日志</span>
@@ -432,8 +559,14 @@ function StepLogs({ events }: { events: TaskEvent[] }) {
             </IconButton>
           </div>
         </div>
-        {open ? (
-          <div className="flex h-[300px] flex-col border-t border-line-soft bg-canvas/40 p-2">
+        {expanded ? (
+          <div
+            className={
+              embedded
+                ? "flex h-[clamp(360px,50vh,640px)] flex-col bg-canvas/40 p-2"
+                : "flex h-[clamp(360px,50vh,640px)] flex-col border-t border-line-soft bg-canvas/40 p-2"
+            }
+          >
             <LogStream events={visible} framed={false} />
           </div>
         ) : null}

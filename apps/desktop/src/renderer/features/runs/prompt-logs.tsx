@@ -38,18 +38,35 @@ function promptsFromEvents(events: TaskEvent[]): PromptEntry[] {
   return entries;
 }
 
-export function PromptLogs({ events }: { events: TaskEvent[] }) {
+export function PromptLogs({
+  events,
+  embedded = false,
+}: {
+  events: TaskEvent[];
+  embedded?: boolean;
+}) {
   const [open, setOpen] = useState(true);
   const entries = promptsFromEvents(events);
   if (entries.length === 0) return null;
+  const expanded = embedded || open;
 
   return (
-    <section className="overflow-hidden rounded-card border border-line bg-surface">
+    <section
+      className={
+        embedded
+          ? ""
+          : "overflow-hidden rounded-card border border-line bg-surface"
+      }
+    >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
+        className={
+          embedded
+            ? "hidden"
+            : "flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
+        }
       >
         <ScrollText className="size-4 shrink-0 text-ink-3" />
         <span className="text-label font-semibold text-ink">模型提示词</span>
@@ -65,8 +82,14 @@ export function PromptLogs({ events }: { events: TaskEvent[] }) {
           <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
         )}
       </button>
-      {open ? (
-        <div className="divide-y divide-line-soft border-t border-line-soft">
+      {expanded ? (
+        <div
+          className={
+            embedded
+              ? "divide-y divide-line-soft"
+              : "divide-y divide-line-soft border-t border-line-soft"
+          }
+        >
           {entries.map((entry, index) => (
             <PromptRow key={`${entry.phase}:${index}`} entry={entry} />
           ))}

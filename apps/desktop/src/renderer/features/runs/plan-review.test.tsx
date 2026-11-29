@@ -28,8 +28,11 @@ const plan: FixPlan = {
 };
 
 describe("plan details", () => {
-  it("shows assumptions, alternatives and blocked reasons", () => {
+  it("shows assumptions, alternatives and blocked reasons", async () => {
     render(<PlanDetails plan={plan} />);
+    await userEvent.click(
+      screen.getByRole("button", { name: "查看完整方案" }),
+    );
 
     expect(screen.getByText("假设")).toBeTruthy();
     expect(screen.getByText(/只有 Web 端调用/)).toBeTruthy();
@@ -74,10 +77,14 @@ describe("plan details", () => {
     expect(screen.getByText(/重新修复/)).toBeTruthy();
   });
 
-  it("collapses from the header, not only the arrow", async () => {
+  it("keeps the summary visible and expands details from the header", async () => {
     render(<PlanDetails plan={plan} />);
+    expect(screen.getByText("修复 401")).toBeTruthy();
+    expect(screen.queryByText("拟改文件")).toBeNull();
+
     await userEvent.click(screen.getByRole("button", { name: /修复方案/ }));
-    expect(screen.queryByText("修复 401")).toBeNull();
+
+    expect(screen.getByText("拟改文件")).toBeTruthy();
   });
 
   it("renders an old plan without the new fields", () => {

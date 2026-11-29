@@ -50,9 +50,54 @@ export function memoryRefsFromEvents(events: TaskEvent[]): MemoryRefSnapshot[] {
   }
 }
 
-export function MemoryRefsCard({ refs }: { refs: MemoryRefSnapshot[] }) {
+export function MemoryRefsCard({
+  refs,
+  embedded = false,
+}: {
+  refs: MemoryRefSnapshot[];
+  embedded?: boolean;
+}) {
   const [collapsed, setCollapsed] = useState(false);
   if (refs.length === 0) return null;
+
+  const rows = (
+    <div className="divide-y divide-line-soft">
+      {refs.map((ref) => (
+        <div key={ref.fileName} className="px-4 py-3">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="rounded border border-line px-1 text-micro text-ink-3">
+              {ref.kind === "topic" ? "主题记忆" : "复盘"}
+            </span>
+            <span
+              className={
+                ref.read
+                  ? "rounded border border-success/25 bg-success-soft px-1 text-micro text-success"
+                  : "rounded border border-line px-1 text-micro text-ink-3"
+              }
+            >
+              {ref.read ? "已读取" : "仅索引"}
+            </span>
+            <span className="text-label font-medium text-ink">{ref.title}</span>
+            <span className="font-mono text-micro text-ink-3">
+              {ref.fileName}
+            </span>
+          </div>
+          {ref.summary ? (
+            <p className="mt-0.5 text-caption leading-5 text-ink-3">
+              {ref.summary}
+            </p>
+          ) : null}
+          {ref.tags.length > 0 ? (
+            <p className="mt-1 font-mono text-micro text-ink-3">
+              涉及：{ref.tags.join("、")}
+            </p>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+
+  if (embedded) return rows;
 
   return (
     <section className="overflow-hidden rounded-card border border-line bg-surface">
