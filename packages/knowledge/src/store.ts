@@ -216,6 +216,137 @@ export class KnowledgeStore {
     return rows.map(mapListRow);
   }
 
+  /** 规划投影用：approved 主题在前，未合并的 approved 原始复盘在后。 */
+  listMemory(projectId: string): KnowledgeDoc[] {
+    const rows = this.d.sqlite
+      .prepare(
+        `${DOC_SELECT}
+          WHERE d.project_id = ?
+            AND (
+              (d.kind = 'topic' AND d.status = 'approved')
+              OR (d.kind = 'postmortem' AND d.status = 'approved' AND d.superseded_by IS NULL)
+            )
+          ORDER BY CASE d.kind WHEN 'topic' THEN 0 ELSE 1 END,
+                   d.pinned DESC, d.updated_at DESC`,
+      )
+      .all(projectId) as Record<string, unknown>[];
+    return rows.map(mapDoc);
+  }
+
+  listUnmergedPostmortems(projectId: string, limit = 20): KnowledgeDoc[] {
+    const rows = this.d.sqlite
+      .prepare(
+        `${DOC_SELECT}
+          WHERE d.project_id = ? AND d.kind = 'postmortem'
+            AND d.status = 'approved' AND d.superseded_by IS NULL
+          ORDER BY d.updated_at DESC LIMIT ?`,
+      )
+      .all(projectId, limit) as Record<string, unknown>[];
+    return rows.map(mapDoc);
+  }
+
+  countUnmergedPostmortems(projectId: string): number {
+    const row = this.d.sqlite
+      .prepare(
+        `SELECT COUNT(*) AS n FROM knowledge_documents
+          WHERE project_id = ? AND kind = 'postmortem'
+            AND status = 'approved' AND superseded_by IS NULL`,
+      )
+      .get(projectId) as { n: number };
+    return Number(row.n);
+  }
+
+  getSources(
+    topicId: string,
+  ): Array<{ id: string; title: string; status: string }> {
+    const topic = this.get(topicId);
+    if (!topic || topic.kind !== "topic" || topic.sourceIds.length === 0) {
+      return [];
+    }
+    const placeholders = topic.sourceIds.map(() => "?").join(",");
+    const rows = this.d.sqlite
+      .prepare(
+        `SELECT id, title, status FROM knowledge_documents WHERE id IN (${placeholders})`,
+      )
+      .all(...topic.sourceIds) as Array<Record<string, unknown>>;
+    const byId = new Map(rows.map((row) => [String(row.id), row]));
+    return topic.sourceIds
+      .map((id) => byId.get(id))
+      .filter((row): row is Record<string, unknown> => Boolean(row))
+      .map((row) => ({
+        id: String(row.id),
+        title: String(row.title),
+        status: String(row.status),
+      }));
+  }
+
+  /** 主题确认：来源复盘退出索引；同项目重叠来源的旧主题归档。 */
+  approveTopic(topicId: string, now = Date.now()): boolean {
+    const topic = this.get(topicId);
+    if (!topic || topic.kind !== "topic" || topic.sourceIds.length === 0) {
+      return false;
+    }
+    const sources = new Set(topic.sourceIds);
+    const others = this.d.sqlite
+      .prepare(
+        `SELECT id, source_ids FROM knowledge_documents
+          WHERE project_id = ? AND kind = 'topic' AND status = 'approved' AND id != ?`,
+      )
+      .all(topic.projectId, topicId) as Array<{
+      id: string;
+      source_ids: string;
+    }>;
+
+    const run = this.d.sqlite.transaction(() => {
+      for (const other of others) {
+        const otherSources = parseTags(other.source_ids);
+        if (otherSources.some((id) => sources.has(id))) {
+          this.d.sqlite
+            .prepare(
+              "UPDATE knowledge_documents SET status = 'archived', updated_at = ? WHERE id = ?",
+            )
+            .run(now, other.id);
+        }
+      }
+      const placeholders = topic.sourceIds.map(() => "?").join(",");
+      this.d.sqlite
+        .prepare(
+          `UPDATE knowledge_documents
+              SET superseded_by = ?, updated_at = ?
+            WHERE id IN (${placeholders}) AND kind = 'postmortem'`,
+        )
+        .run(topicId, now, ...topic.sourceIds);
+      this.d.sqlite
+        .prepare(
+          "UPDATE knowledge_documents SET status = 'approved', updated_at = ? WHERE id = ?",
+        )
+        .run(now, topicId);
+    });
+    run();
+    return true;
+  }
+
+  unmergeTopic(topicId: string, now = Date.now()): boolean {
+    const topic = this.get(topicId);
+    if (!topic || topic.kind !== "topic") return false;
+    const run = this.d.sqlite.transaction(() => {
+      this.d.sqlite
+        .prepare(
+          `UPDATE knowledge_documents
+              SET superseded_by = NULL, updated_at = ?
+            WHERE superseded_by = ?`,
+        )
+        .run(now, topicId);
+      this.d.sqlite
+        .prepare(
+          "UPDATE knowledge_documents SET status = 'archived', updated_at = ? WHERE id = ?",
+        )
+        .run(now, topicId);
+    });
+    run();
+    return true;
+  }
+
   listApproved(projectId: string, limit = 50): KnowledgeDoc[] {
     const rows = this.d.sqlite
       .prepare(
