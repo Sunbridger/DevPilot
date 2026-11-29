@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  ChevronDown,
   FolderOpen,
   MoreHorizontal,
   Plug,
@@ -296,25 +297,47 @@ function PanelSection({
   title,
   description,
   action,
+  defaultOpen = true,
   children,
 }: {
   title: string;
   description?: string;
   action?: React.ReactNode;
+  defaultOpen?: boolean;
   children: React.ReactNode;
 }) {
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <section className="flex flex-col gap-3 border-b border-line-soft py-5 last:border-b-0">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h3 className="text-caption font-medium text-ink-2">{title}</h3>
-          {description ? (
-            <p className="mt-0.5 text-caption text-ink-3">{description}</p>
-          ) : null}
-        </div>
+    <section className="overflow-hidden rounded-card border border-line bg-surface">
+      <div className="flex items-start gap-3 px-4 py-3">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          className="flex min-w-0 flex-1 items-start gap-2 text-left"
+        >
+          <ChevronDown
+            className={cn(
+              "mt-0.5 size-3.5 shrink-0 text-ink-3 transition-transform",
+              !open && "-rotate-90",
+            )}
+          />
+          <span className="min-w-0">
+            <span className="block text-caption font-medium text-ink-2">
+              {title}
+            </span>
+            {description ? (
+              <span className="mt-0.5 block text-caption leading-5 text-ink-3">
+                {description}
+              </span>
+            ) : null}
+          </span>
+        </button>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
-      {children}
+      {open ? (
+        <div className="border-t border-line-soft px-4 py-3">{children}</div>
+      ) : null}
     </section>
   );
 }
@@ -582,7 +605,7 @@ export function ProjectPanel({
   }
 
   return (
-    <div className="flex flex-col">
+    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-3 pb-4">
       <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
         <div className="min-w-0">
           <h2 className="truncate text-title font-medium text-ink">
@@ -817,6 +840,7 @@ export function ProjectPanel({
       <PanelSection
         title="复盘"
         description="修复成功后自动整理错题并与后续修复共享"
+        defaultOpen={false}
       >
         <PermissionRow
           title="自动生成复盘草稿"
@@ -833,6 +857,7 @@ export function ProjectPanel({
           action={
             <Switch checked={dsEnabled} onCheckedChange={setDsEnabled} />
           }
+          defaultOpen={false}
         >
           {dsEnabled ? (
             <div className="flex flex-col gap-3">
