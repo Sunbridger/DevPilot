@@ -58,6 +58,53 @@ describe("memory queries", () => {
     expect(store.countUnmergedPostmortems("p1")).toBe(0);
   });
 
+  it("restores sources that a new overlapping topic does not cover", async () => {
+    const store = new KnowledgeStore(seed());
+    for (const id of ["pm_1", "pm_2", "pm_3", "pm_4"]) {
+      await store.save(
+        { ...base, id, title: id, summary: "s", contentMd: "c" },
+        NOW,
+      );
+    }
+    await store.save(
+      {
+        ...base,
+        id: "topic_1",
+        kind: "topic",
+        title: "t1",
+        summary: "s",
+        contentMd: "t1",
+        sourceIds: ["pm_1", "pm_2", "pm_3"],
+        status: "draft",
+      },
+      NOW,
+    );
+    await store.save(
+      {
+        ...base,
+        id: "topic_2",
+        kind: "topic",
+        title: "t2",
+        summary: "s",
+        contentMd: "t2",
+        sourceIds: ["pm_1", "pm_2", "pm_4"],
+        status: "draft",
+      },
+      NOW,
+    );
+
+    store.approveTopic("topic_1", NOW);
+    store.approveTopic("topic_2", NOW);
+
+    expect(store.get("topic_1")?.status).toBe("archived");
+    expect(store.get("pm_3")?.supersededBy).toBeNull();
+    expect(store.get("pm_1")?.supersededBy).toBe("topic_2");
+    expect(store.listMemory("p1").map((doc) => doc.id)).toEqual([
+      "topic_2",
+      "pm_3",
+    ]);
+  });
+
   it("restores sources when a topic is unmerged", async () => {
     const store = new KnowledgeStore(seed());
     await store.save(

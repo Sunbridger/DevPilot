@@ -95,6 +95,28 @@ describe("postmortems view", () => {
     expect(screen.getByText("导出 CSV 内存溢出")).toBeTruthy();
   });
 
+  it("marks topic memories and their source count", async () => {
+    callMock.mockImplementation(async (channel: string) => {
+      if (channel === "projects.list") return [{ id: "p1", name: "acme" }] as never;
+      if (channel === "knowledge.list") {
+        return [
+          row({
+            id: "topic_1",
+            title: "登录态主题",
+            kind: "topic",
+            sourceIds: ["pm_1", "pm_2"],
+          }),
+        ] as never;
+      }
+      return { ok: true } as never;
+    });
+    renderView();
+
+    expect(await screen.findByText("登录态主题")).toBeTruthy();
+    expect(screen.getByText("主题")).toBeTruthy();
+    expect(screen.getByText(/来源 2 篇/)).toBeTruthy();
+  });
+
   it("toggles status from the list without opening the document", async () => {
     renderView();
     await screen.findByText("导出 CSV 内存溢出");

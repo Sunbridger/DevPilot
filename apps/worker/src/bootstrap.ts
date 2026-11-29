@@ -65,6 +65,7 @@ import { createKnowledgeRpc } from "./knowledge-rpc.ts";
 import { createMemoryConsolidationRunner } from "./memory-consolidation.ts";
 import { createMemoryProjection } from "./memory-files.ts";
 import { createMemoryRefresher } from "./memory-refresh.ts";
+import { shouldConsolidate } from "./memory-trigger.ts";
 import { createPostmortemRunner } from "./postmortems.ts";
 import { listProjects as listProjectRows, updateProject } from "./projects-rpc.ts";
 import { createReleaseResolver } from "./release-baseline.ts";
@@ -367,10 +368,19 @@ function queueConsolidation(projectId: string): void {
 function maybeConsolidate(projectId: string): void {
   const job = compactionJobs.getForProject(projectId);
   const count = knowledgeStore.countUnmergedPostmortems(projectId);
-  const fresh = job?.state === "done"
-    ? knowledgeStore.countUnmergedPostmortemsSince(projectId, job.updatedAt)
-    : 0;
-  if (count >= 20 || fresh >= 8) queueConsolidation(projectId);
+  const fresh =
+    job?.state === "done"
+      ? knowledgeStore.countUnmergedPostmortemsSince(projectId, job.updatedAt)
+      : 0;
+  if (
+    shouldConsolidate({
+      count,
+      fresh,
+      lastState: job?.state ?? null,
+    })
+  ) {
+    queueConsolidation(projectId);
+  }
 }
 
 const memoryRefresher = createMemoryRefresher({

@@ -66,10 +66,7 @@ export function createMemoryConsolidationRunner(
           () => ({}),
         );
 
-        const parsed = parseConsolidationOutput(
-          result.structured,
-          new Set(sources.map((source) => source.id)),
-        );
+        const parsed = parseConsolidationOutput(result.structured, sources);
         if (!parsed.ok) throw new Error(`CONSOLIDATION_INVALID: ${parsed.error}`);
 
         for (const topic of parsed.topics) {

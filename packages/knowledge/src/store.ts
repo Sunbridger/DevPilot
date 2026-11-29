@@ -313,6 +313,14 @@ export class KnowledgeStore {
       for (const other of others) {
         const otherSources = parseTags(other.source_ids);
         if (otherSources.some((id) => sources.has(id))) {
+          // 旧主题归档前先释放它的来源，避免新主题没有覆盖的来源永久退出索引
+          this.d.sqlite
+            .prepare(
+              `UPDATE knowledge_documents
+                  SET superseded_by = NULL, updated_at = ?
+                WHERE superseded_by = ?`,
+            )
+            .run(now, other.id);
           this.d.sqlite
             .prepare(
               "UPDATE knowledge_documents SET status = 'archived', updated_at = ? WHERE id = ?",

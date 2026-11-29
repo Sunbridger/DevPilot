@@ -56,16 +56,20 @@ function compact(value: string, max: number): string {
 
 export function parseConsolidationOutput(
   structured: unknown,
-  sourceIds: Set<string>,
+  sources: Array<Pick<ConsolidationSource, "id" | "title">>,
 ): { ok: true; topics: TopicDraft[] } | { ok: false; error: string } {
   if (!structured || typeof structured !== "object") {
     return { ok: false, error: "output is not an object" };
   }
   const topics = (structured as { topics?: unknown }).topics;
-  if (!Array.isArray(topics) || topics.length === 0) {
-    return { ok: false, error: "topics is empty" };
+  if (!Array.isArray(topics)) {
+    return { ok: false, error: "topics is not an array" };
   }
+  if (topics.length === 0) return { ok: true, topics: [] };
 
+  const sourceIds = new Set(sources.map((source) => source.id));
+  const titles = new Map(sources.map((source) => [source.id, source.title]));
+  const used = new Set<string>();
   const result: TopicDraft[] = [];
   for (const raw of topics.slice(0, 3)) {
     if (!raw || typeof raw !== "object") continue;
@@ -83,10 +87,14 @@ export function parseConsolidationOutput(
     if (ids.length < 3 || ids.some((id) => !sourceIds.has(id))) {
       return { ok: false, error: "invalid source ids" };
     }
-    const contentMd = item.contentMd;
-    if (!ids.some((id) => contentMd.includes(id))) {
-      return { ok: false, error: "content does not cite sources" };
+    if (ids.some((id) => used.has(id))) {
+      return { ok: false, error: "duplicate source ids" };
     }
+    const contentMd = item.contentMd;
+    if (!ids.some((id) => contentMd.includes(titles.get(id) ?? ""))) {
+      return { ok: false, error: "content does not cite source titles" };
+    }
+    for (const id of ids) used.add(id);
     result.push({
       title: compact(item.title, 60),
       summary: compact(item.summary, 120),

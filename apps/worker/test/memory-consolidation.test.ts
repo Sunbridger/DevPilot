@@ -33,7 +33,7 @@ function setup(invalid = false) {
               {
                 title: "登录态",
                 summary: "并发刷新",
-                contentMd: "来源：pm_1、pm_2、pm_3",
+                contentMd: "来源：标题pm_1、标题pm_2、标题pm_3",
                 tags: ["src/auth.ts"],
                 sourceIds: ["pm_1", "pm_2", "pm_3"],
               },

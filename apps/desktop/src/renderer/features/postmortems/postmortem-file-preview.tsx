@@ -35,9 +35,11 @@ export function PostmortemFilePreview({
     : `<userData>/memory/${project}`;
   const subdir = kind === "topic" ? "topics" : "postmortems";
   const filePath = `${root}/${subdir}/${docId}.md`;
-  const indexLine = `- ${docId}.md | ${title || "（未填写标题）"} | 涉及：${
-    tags.slice(0, 3).join("、") || "（未记录）"
-  } | ${summary || "（未填写摘要）"}`;
+  const indexLine = `- ${subdir}/${docId}.md | ${
+    title || "（未填写标题）"
+  } | 涉及 ${tags.slice(0, 3).join("、") || "（未记录）"} | ${
+    summary || "（未填写摘要）"
+  }`;
 
   const timing =
     status === "draft"
