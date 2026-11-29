@@ -417,7 +417,9 @@ function StepPanels({
     ...(promptCount > 0
       ? [{ key: "prompts" as const, label: "模型提示词", count: promptCount }]
       : []),
-    { key: "logs", label: "执行日志", count: logCount },
+    ...(logCount > 0
+      ? [{ key: "logs" as const, label: "执行日志", count: logCount }]
+      : []),
   ];
 
   const defaultTab: StepPanelKey =
@@ -427,11 +429,17 @@ function StepPanels({
         : refs.length > 0
           ? "memory"
           : "discussion"
-      : "logs";
+      : logCount > 0
+        ? "logs"
+        : (tabs[0]?.key ?? "logs");
   const [active, setActive] = useState<StepPanelKey>(defaultTab);
   useEffect(() => {
     setActive(defaultTab);
   }, [task.id, task.status, defaultTab]);
+  if (tabs.length === 0) return null;
+  const activeTab = tabs.some((tab) => tab.key === active)
+    ? active
+    : tabs[0]!.key;
 
   return (
     <section className="overflow-hidden rounded-card border border-line bg-surface">
@@ -443,7 +451,7 @@ function StepPanels({
             onClick={() => setActive(tab.key)}
             className={cn(
               "relative flex h-10 shrink-0 items-center gap-1.5 px-2 text-caption transition-colors",
-              active === tab.key
+              activeTab === tab.key
                 ? "font-medium text-ink"
                 : "text-ink-3 hover:text-ink",
             )}
@@ -452,26 +460,24 @@ function StepPanels({
             <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
               {tab.count}
             </span>
-            {active === tab.key ? (
+            {activeTab === tab.key ? (
               <span className="absolute right-2 bottom-0 left-2 h-0.5 rounded-full bg-accent" />
             ) : null}
           </button>
         ))}
       </div>
       <div className="p-4">
-        {active === "memory" ? (
+        {activeTab === "memory" ? (
           <MemoryRefsCard refs={refs} embedded />
-        ) : active === "discussion" ? (
+        ) : activeTab === "discussion" ? (
           <PlanDiscussion
             task={task}
             draft={draft}
             onDraftChange={onDraftChange}
             embedded
           />
-        ) : active === "prompts" ? (
+        ) : activeTab === "prompts" ? (
           <PromptLogs events={events} embedded />
-        ) : logCount === 0 ? (
-          <p className="text-caption text-ink-3">本次没有 Agent 日志。</p>
         ) : (
           <StepLogs events={events} embedded />
         )}
