@@ -822,11 +822,22 @@ describe("task manager", () => {
         summary: "流式写入",
         tags: ["src/export.ts"],
         pinned: false,
+        read: true,
+      },
+      {
+        id: "pm_1",
+        kind: "postmortem",
+        fileName: "postmortems/pm_1.md",
+        title: "登录 401",
+        summary: "刷新未加锁",
+        tags: ["src/auth.ts"],
+        pinned: false,
+        read: false,
       },
     ]);
   });
 
-  it("does not snapshot when the plan read no memory file", async () => {
+  it("still snapshots the index when the plan read no memory file", async () => {
     const memory = {
       dir: "/tmp/memory/p1",
       indexText: "## 最近复盘\n- postmortems/pm_1.md | 登录 401\n",
@@ -854,8 +865,19 @@ describe("task manager", () => {
       .prepare(
         "SELECT payload FROM task_logs WHERE task_id = ? AND kind = 'memory_refs'",
       )
-      .get(task.id);
-    expect(row).toBeUndefined();
+      .get(task.id) as { payload: string } | undefined;
+    expect(JSON.parse(row!.payload).docs).toEqual([
+      {
+        id: "pm_1",
+        kind: "postmortem",
+        fileName: "postmortems/pm_1.md",
+        title: "登录 401",
+        summary: "刷新未加锁",
+        tags: [],
+        pinned: false,
+        read: false,
+      },
+    ]);
   });
 
   it("injects the prebuilt MEMORY.md content verbatim", async () => {

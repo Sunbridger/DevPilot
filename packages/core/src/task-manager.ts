@@ -113,6 +113,7 @@ function planPrompt(
     "assumptions 与 alternatives 都是可选的；正常方案没有假设或备选时省略。",
     "confidence 只能放在 rootCause 内，不要放到顶层。",
     "不要向用户提问；遇到不确定时先继续 Read/Grep 验证。",
+    "如果项目记忆索引非空，必须先 Read 至少一篇与当前问题最相关的复盘，再输出方案；没有相关复盘时在方案中说明理由。",
     "无法从代码确认的外部信息写入 assumptions，标注 impact。impact=high 只用于「假设不成立会改变代码行为或扩大影响面」的情况；只影响是否修复、不影响代码改动的假设标 low 或写入 risks。高影响假设且需要改代码时会让自动任务转人工。",
     "有多个改法时选影响面最小、容易回滚的，其他写入 alternatives。",
     "blocked 是可选字段：只有缺少产品决策或复现信息、完全无法安全产出方案时才输出 { reason, needed }；正常方案绝对不要输出 blocked。",
@@ -376,14 +377,21 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       },
     );
 
-    if (memory && memoryReads.size > 0) {
+    if (memory && memory.entries.length > 0) {
+      const read = memory.entries.filter((entry) =>
+        memoryReads.has(entry.fileName),
+      );
+      const unread = memory.entries
+        .filter((entry) => !memoryReads.has(entry.fileName))
+        .slice(0, 3);
       await deps.logs.append(
         task.id,
         "memory_refs",
         {
-          docs: memory.entries.filter((entry) =>
-            memoryReads.has(entry.fileName),
-          ),
+          docs: [...read, ...unread].map((entry) => ({
+            ...entry,
+            read: memoryReads.has(entry.fileName),
+          })),
         },
         deps.now(),
       );

@@ -9,6 +9,7 @@ export interface MemoryRefSnapshot {
   summary: string;
   tags: string[];
   kind: "topic" | "postmortem";
+  read: boolean;
 }
 
 function parseDoc(value: unknown): MemoryRefSnapshot | null {
@@ -29,6 +30,7 @@ function parseDoc(value: unknown): MemoryRefSnapshot | null {
       ? row.tags.filter((tag): tag is string => typeof tag === "string")
       : [],
     kind: row.kind === "topic" ? "topic" : "postmortem",
+    read: row.read === true,
   };
 }
 
@@ -62,7 +64,7 @@ export function MemoryRefsCard({ refs }: { refs: MemoryRefSnapshot[] }) {
           {refs.length}
         </span>
         <span className="min-w-0 truncate text-caption text-ink-3">
-          规划时读取的快照，后续编辑或删除不影响这里的记录
+          规划时注入的索引；已读取 / 仅索引都保留当时的快照
         </span>
         <IconButton
           aria-label={collapsed ? "展开参考复盘" : "收起参考复盘"}
@@ -84,6 +86,15 @@ export function MemoryRefsCard({ refs }: { refs: MemoryRefSnapshot[] }) {
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                 <span className="rounded border border-line px-1 text-micro text-ink-3">
                   {ref.kind === "topic" ? "主题记忆" : "复盘"}
+                </span>
+                <span
+                  className={
+                    ref.read
+                      ? "rounded border border-success/25 bg-success-soft px-1 text-micro text-success"
+                      : "rounded border border-line px-1 text-micro text-ink-3"
+                  }
+                >
+                  {ref.read ? "已读取" : "仅索引"}
                 </span>
                 <span className="text-label font-medium text-ink">
                   {ref.title}
