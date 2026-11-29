@@ -346,6 +346,44 @@ export class KnowledgeStore {
     return true;
   }
 
+  /** 来源复盘被删除后，清理主题记忆的悬空来源；没有来源的主题归档。 */
+  pruneTopicSources(deletedIds: string[], now = Date.now()): number {
+    if (deletedIds.length === 0) return 0;
+    const deleted = new Set(deletedIds);
+    const topics = this.d.sqlite
+      .prepare(
+        "SELECT id, source_ids FROM knowledge_documents WHERE kind = 'topic'",
+      )
+      .all() as Array<{ id: string; source_ids: string }>;
+
+    let changed = 0;
+    const run = this.d.sqlite.transaction(() => {
+      for (const topic of topics) {
+        const sources = parseTags(topic.source_ids);
+        if (!sources.some((id) => deleted.has(id))) continue;
+        const remaining = sources.filter((id) => !deleted.has(id));
+        if (remaining.length === 0) {
+          this.d.sqlite
+            .prepare(
+              `UPDATE knowledge_documents
+                  SET source_ids = '[]', status = 'archived', updated_at = ?
+                WHERE id = ?`,
+            )
+            .run(now, topic.id);
+        } else {
+          this.d.sqlite
+            .prepare(
+              "UPDATE knowledge_documents SET source_ids = ?, updated_at = ? WHERE id = ?",
+            )
+            .run(JSON.stringify(remaining), now, topic.id);
+        }
+        changed += 1;
+      }
+    });
+    run();
+    return changed;
+  }
+
   unmergeTopic(topicId: string, now = Date.now()): boolean {
     const topic = this.get(topicId);
     if (!topic || topic.kind !== "topic") return false;

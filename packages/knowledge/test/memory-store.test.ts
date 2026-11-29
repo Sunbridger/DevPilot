@@ -105,6 +105,32 @@ describe("memory queries", () => {
     ]);
   });
 
+  it("prunes deleted sources and archives topics with none left", async () => {
+    const store = new KnowledgeStore(seed());
+    await store.save(
+      {
+        ...base,
+        id: "topic_1",
+        kind: "topic",
+        title: "t",
+        summary: "s",
+        contentMd: "c",
+        sourceIds: ["pm_1", "pm_2"],
+        status: "approved",
+      },
+      NOW,
+    );
+
+    expect(store.pruneTopicSources(["pm_1"], NOW)).toBe(1);
+    expect(store.get("topic_1")?.sourceIds).toEqual(["pm_2"]);
+
+    store.pruneTopicSources(["pm_2"], NOW);
+    expect(store.get("topic_1")).toMatchObject({
+      status: "archived",
+      sourceIds: [],
+    });
+  });
+
   it("restores sources when a topic is unmerged", async () => {
     const store = new KnowledgeStore(seed());
     await store.save(

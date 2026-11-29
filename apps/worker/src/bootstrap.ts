@@ -1735,6 +1735,7 @@ async function removeProject(projectId: string) {
     rmSync(project.path, { recursive: true, force: true });
     setSetting(handle, "demo_seeded", "removed");
   }
+  memoryRefresher.schedule(project.id);
   return { deleted: true };
 }
 
@@ -1776,8 +1777,29 @@ async function removeIssue(issueId: string) {
         WHERE t.issue_id = ?`,
     )
     .all(issueId) as Array<{ path: string }>;
+  const projectIds = new Set(
+    (
+      handle.sqlite
+        .prepare(
+          `SELECT project_id FROM agent_tasks WHERE issue_id = ?
+           UNION SELECT project_id FROM issue_project_bindings WHERE issue_id = ?`,
+        )
+        .all(issueId, issueId) as Array<{ project_id: string }>
+    ).map((row) => row.project_id),
+  );
+  const deletedDocs = handle.sqlite
+    .prepare(
+      `SELECT id FROM knowledge_documents
+        WHERE issue_id = ?
+           OR task_id IN (SELECT id FROM agent_tasks WHERE issue_id = ?)`,
+    )
+    .all(issueId, issueId) as Array<{ id: string }>;
 
   const tx = handle.sqlite.transaction(() => {
+    knowledgeStore.pruneTopicSources(
+      deletedDocs.map((row) => row.id),
+      Date.now(),
+    );
     handle.sqlite
       .prepare(
         `DELETE FROM knowledge_documents
@@ -1810,6 +1832,7 @@ async function removeIssue(issueId: string) {
       /* 项目目录可能已不存在 */
     }
   }
+  for (const projectId of projectIds) memoryRefresher.schedule(projectId);
   return { deleted: true };
 }
 
