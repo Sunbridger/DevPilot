@@ -20,6 +20,7 @@ import {
   ConnectorRepo,
   IssueRepo,
   LogRepo,
+  MemoryCompactionJobRepo,
   PostmortemJobRepo,
   ProjectRepo,
   StepRepo,
@@ -61,6 +62,7 @@ import {
 } from "./agent-runner.ts";
 import { mapIssue } from "./issue-queries.ts";
 import { createKnowledgeRpc } from "./knowledge-rpc.ts";
+import { createMemoryConsolidationRunner } from "./memory-consolidation.ts";
 import { createMemoryProjection } from "./memory-files.ts";
 import { createMemoryRefresher } from "./memory-refresh.ts";
 import { createPostmortemRunner } from "./postmortems.ts";
@@ -333,6 +335,44 @@ const postmortemRunner = createPostmortemRunner({
   },
   emit: (event) => emit(event),
 });
+const compactionJobs = new MemoryCompactionJobRepo(handle);
+const consolidationRunner = createMemoryConsolidationRunner({
+  db: handle,
+  jobs: compactionJobs,
+  knowledge: knowledgeStore,
+  runAgent: agentRunner,
+  now: () => Date.now(),
+  emit: (event) => emit(event),
+});
+
+let compactionBusy = false;
+async function compactionTick(): Promise<void> {
+  if (compactionBusy) return;
+  compactionBusy = true;
+  try {
+    await consolidationRunner.runOnce();
+  } catch (err) {
+    process.stderr.write(`COMPACTION_TICK_FAILED ${String(err)}\n`);
+  } finally {
+    compactionBusy = false;
+  }
+}
+setInterval(() => void compactionTick(), 5_000);
+
+function queueConsolidation(projectId: string): void {
+  compactionJobs.enqueue(projectId);
+  void compactionTick();
+}
+
+function maybeConsolidate(projectId: string): void {
+  const job = compactionJobs.getForProject(projectId);
+  const count = knowledgeStore.countUnmergedPostmortems(projectId);
+  const fresh = job?.state === "done"
+    ? knowledgeStore.countUnmergedPostmortemsSince(projectId, job.updatedAt)
+    : 0;
+  if (count >= 20 || fresh >= 8) queueConsolidation(projectId);
+}
+
 const memoryRefresher = createMemoryRefresher({
   materialize: (projectId) => memoryProjection.materialize(projectId),
   onError: (error) => {
@@ -345,6 +385,8 @@ const knowledgeRpc = createKnowledgeRpc({
   jobs: postmortemJobs,
   schedule: () => void postmortemTick(),
   refresh: (projectId) => memoryRefresher.schedule(projectId),
+  consolidate: (projectId) => queueConsolidation(projectId),
+  maybeConsolidate: (projectId) => maybeConsolidate(projectId),
   now: () => Date.now(),
 });
 
@@ -2028,6 +2070,8 @@ const server = createRpcServer(
     "knowledge.update": async (args) => knowledgeRpc.update(args as never),
     "knowledge.setStatus": async (args) =>
       knowledgeRpc.setStatus(args as never),
+    "knowledge.consolidate": async (args) =>
+      knowledgeRpc.consolidate(args as never),
     "knowledge.delete": async (args) => knowledgeRpc.remove(args as never),
     "tasks.workspace": async (args) => {
       const { taskId } = args as { taskId: string };

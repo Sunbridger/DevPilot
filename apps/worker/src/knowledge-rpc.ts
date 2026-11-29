@@ -8,6 +8,10 @@ export interface KnowledgeRpcDeps {
   schedule(): void;
   /** 写穿该项目的内存投影（防抖由调用方实现） */
   refresh(projectId: string): void;
+  /** 用户手动触发的主题整理 */
+  consolidate(projectId: string): void;
+  /** 新复盘确认后按阈值决定是否自动整理 */
+  maybeConsolidate(projectId: string): void;
   now(): number;
 }
 
@@ -27,7 +31,13 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
       status?: KnowledgeStatus;
     }) => deps.store.list(args),
 
-    get: async (args: { id: string }) => deps.store.get(args.id),
+    get: async (args: { id: string }) => {
+      const doc = deps.store.get(args.id);
+      if (!doc) return null;
+      return doc.kind === "topic"
+        ? { ...doc, sources: deps.store.getSources(doc.id) }
+        : doc;
+    },
 
     forTask: async (args: { taskId: string }) => ({
       doc: deps.store.forTask(args.taskId),
@@ -79,10 +89,28 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
     },
 
     setStatus: async (args: { id: string; status: KnowledgeStatus }) => {
-      const projectId = deps.store.get(args.id)?.projectId ?? null;
-      const ok = deps.store.setStatus(args.id, args.status, deps.now());
-      if (ok && projectId) deps.refresh(projectId);
+      const doc = deps.store.get(args.id);
+      const projectId = doc?.projectId ?? null;
+      const ok =
+        doc?.kind === "topic"
+          ? args.status === "approved"
+            ? deps.store.approveTopic(args.id, deps.now())
+            : args.status === "archived"
+              ? deps.store.unmergeTopic(args.id, deps.now())
+              : deps.store.setStatus(args.id, args.status, deps.now())
+          : deps.store.setStatus(args.id, args.status, deps.now());
+      if (ok && projectId) {
+        deps.refresh(projectId);
+        if (doc?.kind === "postmortem" && args.status === "approved") {
+          deps.maybeConsolidate(projectId);
+        }
+      }
       return { ok };
+    },
+
+    consolidate: async (args: { projectId: string }) => {
+      deps.consolidate(args.projectId);
+      return { queued: true };
     },
 
     remove: async (args: { id: string }) => {

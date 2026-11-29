@@ -245,6 +245,18 @@ export class KnowledgeStore {
     return rows.map(mapDoc);
   }
 
+  countUnmergedPostmortemsSince(projectId: string, since: number): number {
+    const row = this.d.sqlite
+      .prepare(
+        `SELECT COUNT(*) AS n FROM knowledge_documents
+          WHERE project_id = ? AND kind = 'postmortem'
+            AND status = 'approved' AND superseded_by IS NULL
+            AND updated_at > ?`,
+      )
+      .get(projectId, since) as { n: number };
+    return Number(row.n);
+  }
+
   countUnmergedPostmortems(projectId: string): number {
     const row = this.d.sqlite
       .prepare(

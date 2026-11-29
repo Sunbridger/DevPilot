@@ -25,6 +25,7 @@ function setup() {
   const jobs = new PostmortemJobRepo(d);
   let scheduled = 0;
   const refreshed: string[] = [];
+  const consolidated: string[] = [];
   const rpc = createKnowledgeRpc({
     db: d,
     store,
@@ -35,6 +36,10 @@ function setup() {
     refresh: (projectId) => {
       refreshed.push(projectId);
     },
+    consolidate: (projectId) => {
+      consolidated.push(projectId);
+    },
+    maybeConsolidate: () => {},
     now: () => NOW,
   });
   return {
@@ -43,6 +48,7 @@ function setup() {
     jobs,
     rpc,
     refreshed,
+    consolidated,
     scheduledCount: () => scheduled,
   };
 }
@@ -95,6 +101,48 @@ describe("knowledge rpc", () => {
 
     expect(await rpc.generate({ taskId: "t1" })).toEqual({ queued: true });
     expect(jobs.getForTask("t1")?.state).toBe("pending");
+  });
+
+  it("queues manual consolidation and merges an approved topic", async () => {
+    const { store, rpc, consolidated } = setup();
+    await store.save(
+      {
+        id: "pm_1",
+        projectId: "p1",
+        title: "one",
+        summary: "s",
+        contentMd: "c",
+        kind: "postmortem",
+        status: "approved",
+        tags: [],
+        rootCauseConfidence: "verified",
+      },
+      NOW,
+    );
+    await store.save(
+      {
+        id: "topic_1",
+        projectId: "p1",
+        title: "topic",
+        summary: "summary",
+        contentMd: "topic content",
+        kind: "topic",
+        status: "draft",
+        tags: [],
+        rootCauseConfidence: "suspected",
+        sourceIds: ["pm_1"],
+      },
+      NOW,
+    );
+
+    await rpc.consolidate({ projectId: "p1" });
+    expect(consolidated).toEqual(["p1"]);
+
+    expect(await rpc.setStatus({ id: "topic_1", status: "approved" })).toEqual({
+      ok: true,
+    });
+    expect(store.getSources("topic_1")).toHaveLength(1);
+    expect(store.get("pm_1")?.supersededBy).toBe("topic_1");
   });
 
   it("returns doc and job state for a task", async () => {
