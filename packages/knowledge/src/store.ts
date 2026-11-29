@@ -12,6 +12,9 @@ export interface KnowledgeDocInput {
   status: "draft" | "approved" | "archived";
   tags: string[];
   rootCauseConfidence: "verified" | "suspected";
+  sourceIds?: string[];
+  supersededBy?: string | null;
+  pinned?: boolean;
 }
 
 export interface KnowledgeHit {
@@ -26,6 +29,9 @@ export interface KnowledgeDoc extends KnowledgeDocInput {
   projectId: string | null;
   projectName: string | null;
   issueTitle: string | null;
+  sourceIds: string[];
+  supersededBy: string | null;
+  pinned: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -42,6 +48,9 @@ export interface KnowledgeListRow {
   taskId: string | null;
   rootCauseConfidence: "verified" | "suspected";
   tags: string[];
+  sourceIds: string[];
+  supersededBy: string | null;
+  pinned: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -74,6 +83,9 @@ function mapDoc(row: Record<string, unknown>): KnowledgeDoc {
       row.root_cause_confidence === "verified" ? "verified" : "suspected",
     projectName: row.project_name ? String(row.project_name) : null,
     issueTitle: row.issue_title ? String(row.issue_title) : null,
+    sourceIds: parseTags(row.source_ids),
+    supersededBy: row.superseded_by ? String(row.superseded_by) : null,
+    pinned: Boolean(row.pinned),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   };
@@ -95,6 +107,9 @@ function mapListRow(row: Record<string, unknown>): KnowledgeListRow {
     rootCauseConfidence:
       row.root_cause_confidence === "verified" ? "verified" : "suspected",
     tags: parseTags(row.tags),
+    sourceIds: parseTags(row.source_ids),
+    supersededBy: row.superseded_by ? String(row.superseded_by) : null,
+    pinned: Boolean(row.pinned),
     createdAt: Number(row.created_at),
     updatedAt: Number(row.updated_at),
   };
@@ -120,8 +135,9 @@ export class KnowledgeStore {
       .prepare(
         `INSERT INTO knowledge_documents
            (id, issue_id, task_id, project_id, title, kind, status, content_md,
-            summary, tags, root_cause_confidence, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            summary, tags, root_cause_confidence, source_ids, superseded_by,
+            pinned, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            title = excluded.title,
            kind = excluded.kind,
@@ -130,6 +146,9 @@ export class KnowledgeStore {
            summary = excluded.summary,
            tags = excluded.tags,
            root_cause_confidence = excluded.root_cause_confidence,
+           source_ids = excluded.source_ids,
+           superseded_by = excluded.superseded_by,
+           pinned = excluded.pinned,
            updated_at = excluded.updated_at`,
       )
       .run(
@@ -144,6 +163,9 @@ export class KnowledgeStore {
         doc.summary,
         JSON.stringify(doc.tags),
         doc.rootCauseConfidence,
+        JSON.stringify(doc.sourceIds ?? []),
+        doc.supersededBy ?? null,
+        doc.pinned === true ? 1 : 0,
         now,
         now,
       );

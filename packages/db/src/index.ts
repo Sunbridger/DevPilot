@@ -14,6 +14,11 @@ export type {
   PostmortemJob,
   PostmortemJobState,
 } from "./repositories/postmortem-jobs.ts";
+export { MemoryCompactionJobRepo } from "./repositories/memory-compaction-jobs.ts";
+export type {
+  MemoryCompactionJob,
+  MemoryCompactionJobState,
+} from "./repositories/memory-compaction-jobs.ts";
 export { BindingRepo } from "./repositories/bindings.ts";
 export type { Binding, BindingSource } from "./repositories/bindings.ts";
 export { ApprovalRepo } from "./repositories/approvals.ts";
