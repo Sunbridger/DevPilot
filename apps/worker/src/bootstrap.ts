@@ -20,11 +20,13 @@ import {
   ConnectorRepo,
   IssueRepo,
   LogRepo,
+  PostmortemJobRepo,
   ProjectRepo,
   StepRepo,
   TaskRepo,
   openDb,
 } from "@devpilot/db";
+import { KnowledgeStore } from "@devpilot/knowledge";
 import type { ConnectorRecord, DbHandle } from "@devpilot/db";
 import {
   branchExists,
@@ -54,6 +56,9 @@ import type { SentryConfig, TaskEvent, TaskNotification } from "@devpilot/shared
 import { runAutofixSweep } from "./autofix.ts";
 import type { LatestReleaseResult } from "./autofix.ts";
 import { mapIssue } from "./issue-queries.ts";
+import { createKnowledgeRpc } from "./knowledge-rpc.ts";
+import { createMemoryProjection } from "./memory-files.ts";
+import { createPostmortemRunner } from "./postmortems.ts";
 import { listProjects as listProjectRows, updateProject } from "./projects-rpc.ts";
 import { createReleaseResolver } from "./release-baseline.ts";
 import { createRpcServer } from "./rpc.ts";
@@ -65,6 +70,8 @@ const dbPath =
   process.env.DEV_PILOT_DB_PATH ?? join(process.cwd(), "devpilot.db");
 const worktreeRoot =
   process.env.DEV_PILOT_WORKTREE_ROOT ?? join(dirname(dbPath), "worktrees");
+const memoryRoot =
+  process.env.DEV_PILOT_MEMORY_ROOT ?? join(dirname(dbPath), "memory");
 mkdirSync(dirname(dbPath), { recursive: true });
 
 const ENV_FALLBACK = {
@@ -282,6 +289,53 @@ const logging = {
   },
 };
 
+const knowledgeStore = new KnowledgeStore(handle);
+const postmortemJobs = new PostmortemJobRepo(handle);
+const memoryProjection = createMemoryProjection({
+  root: memoryRoot,
+  listApproved: async (projectId, limit) =>
+    knowledgeStore.listApproved(projectId, limit),
+});
+const postmortemRunner = createPostmortemRunner({
+  db: handle,
+  jobs: postmortemJobs,
+  knowledge: knowledgeStore,
+  tasks,
+  steps,
+  approvals,
+  runAgent,
+  worktreeRoot,
+  now: () => Date.now(),
+  addCost: (taskId, costUsd) => {
+    void tasks.addCost(taskId, costUsd);
+  },
+  log: async (taskId, kind, payload) => {
+    await logging.append(taskId, kind, payload);
+  },
+  emit: (event) => emit(event),
+});
+const knowledgeRpc = createKnowledgeRpc({
+  db: handle,
+  store: knowledgeStore,
+  jobs: postmortemJobs,
+  schedule: () => void postmortemTick(),
+  now: () => Date.now(),
+});
+
+let postmortemBusy = false;
+async function postmortemTick(): Promise<void> {
+  if (postmortemBusy) return;
+  postmortemBusy = true;
+  try {
+    await postmortemRunner.runOnce();
+  } catch (err) {
+    process.stderr.write(`POSTMORTEM_TICK_FAILED ${String(err)}\n`);
+  } finally {
+    postmortemBusy = false;
+  }
+}
+setInterval(() => void postmortemTick(), 5_000);
+
 function runProjectCommand(
   name: string,
   ctx: { taskId: string; cwd: string },
@@ -328,12 +382,20 @@ const manager = createTaskManager({
       emit({ type: "task_notification", notification: input });
     },
   },
+  postmortems: {
+    enqueue: async (taskId) => {
+      postmortemJobs.enqueue(taskId);
+      void postmortemTick();
+    },
+  },
+  memory: memoryProjection,
   projects: {
     get: async (id) => {
       const row = handle.sqlite
         .prepare(
           `SELECT id, path, default_branch, allow_bash, allow_network, use_worktree,
-                  auto_fix, auto_fix_require_approval, auto_fix_min_confidence
+                  auto_fix, auto_fix_require_approval, auto_fix_min_confidence,
+                  auto_summary
              FROM projects WHERE id = ?`,
         )
         .get(id) as
@@ -347,6 +409,7 @@ const manager = createTaskManager({
             auto_fix: number;
             auto_fix_require_approval: number;
             auto_fix_min_confidence: string;
+            auto_summary: number;
           }
         | undefined;
       return row
@@ -360,6 +423,7 @@ const manager = createTaskManager({
             autoFix: Boolean(row.auto_fix),
             autoFixRequireApproval: Boolean(row.auto_fix_require_approval),
             autoFixMinConfidence: row.auto_fix_min_confidence,
+            autoSummary: Boolean(row.auto_summary),
           }
         : null;
     },
@@ -1806,6 +1870,7 @@ const server = createRpcServer(
         autoFixMinSeverity,
         autoFixMaxQueued,
         autoFixDailyBudgetCny,
+        autoSummary,
       } = args as {
         name: string;
         path: string;
@@ -1820,6 +1885,7 @@ const server = createRpcServer(
         autoFixMinSeverity?: string;
         autoFixMaxQueued?: number;
         autoFixDailyBudgetCny?: number;
+        autoSummary?: boolean;
       };
       const project = await registerProject(
         {
@@ -1845,6 +1911,7 @@ const server = createRpcServer(
         autoFixMaxQueued,
         autoFixDailyBudgetCny,
         useWorktree,
+        autoSummary,
       });
       if (autoFix) issueRepo.clearBlockedForProject(project.id);
       return listProjects();
@@ -1865,6 +1932,7 @@ const server = createRpcServer(
         autoFixMinSeverity,
         autoFixMaxQueued,
         autoFixDailyBudgetCny,
+        autoSummary,
       } = args as {
         id: string;
         name?: string;
@@ -1880,6 +1948,7 @@ const server = createRpcServer(
         autoFixMinSeverity?: string;
         autoFixMaxQueued?: number;
         autoFixDailyBudgetCny?: number;
+        autoSummary?: boolean;
       };
       updateProject(handle, {
         id,
@@ -1896,6 +1965,7 @@ const server = createRpcServer(
         autoFixMinSeverity,
         autoFixMaxQueued,
         autoFixDailyBudgetCny,
+        autoSummary,
       });
       if (autoFix === true) issueRepo.clearBlockedForProject(id);
       return listProjects();
@@ -1943,6 +2013,14 @@ const server = createRpcServer(
       return { id, existing: false };
     },
     "tasks.get": async (args) => getTask((args as { taskId: string }).taskId),
+    "knowledge.list": async (args) => knowledgeRpc.list((args ?? {}) as never),
+    "knowledge.get": async (args) => knowledgeRpc.get(args as never),
+    "knowledge.forTask": async (args) => knowledgeRpc.forTask(args as never),
+    "knowledge.generate": async (args) => knowledgeRpc.generate(args as never),
+    "knowledge.update": async (args) => knowledgeRpc.update(args as never),
+    "knowledge.setStatus": async (args) =>
+      knowledgeRpc.setStatus(args as never),
+    "knowledge.delete": async (args) => knowledgeRpc.remove(args as never),
     "tasks.workspace": async (args) => {
       const { taskId } = args as { taskId: string };
       const row = handle.sqlite
