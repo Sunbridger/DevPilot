@@ -95,6 +95,19 @@ export class StepRepo {
     return row ?? null;
   }
 
+  async listDone(
+    taskId: string,
+    step: TaskStep,
+  ): Promise<Array<{ attempt: number; output: string }>> {
+    return this.d.sqlite
+      .prepare(
+        `SELECT attempt, output FROM task_step_runs
+          WHERE task_id = ? AND step = ? AND status = 'done'
+          ORDER BY attempt ASC`,
+      )
+      .all(taskId, step) as Array<{ attempt: number; output: string }>;
+  }
+
   async findRunning(
     taskId: string,
     step: TaskStep,

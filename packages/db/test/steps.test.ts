@@ -54,6 +54,23 @@ describe("task step runs", () => {
     expect(await steps.findRunning("t1", "RUN_TESTS")).not.toBeNull();
   });
 
+  it("lists only done runs in attempt order", async () => {
+    const { tasks, steps } = seededDb();
+    await tasks.create({ id: "t1", issueId: "i1", projectId: "p1" });
+    const lease = await tasks.acquireLease("t1", "W-A", 50_000, NOW);
+
+    const first = await steps.startStep("t1", "VERIFY_TESTS", "h1", lease!, NOW);
+    await steps.completeStep(first!, "t1", lease!, '{"exitCode":1}', NOW);
+    const second = await steps.startStep("t1", "VERIFY_TESTS", "h1", lease!, NOW);
+    await steps.completeStep(second!, "t1", lease!, '{"exitCode":0}', NOW);
+    await steps.startStep("t1", "VERIFY_TESTS", "h1", lease!, NOW);
+
+    expect(await steps.listDone("t1", "VERIFY_TESTS")).toEqual([
+      { attempt: 1, output: '{"exitCode":1}' },
+      { attempt: 2, output: '{"exitCode":0}' },
+    ]);
+  });
+
   it("abandons runs from older generations", async () => {
     const { tasks, steps } = seededDb();
     await tasks.create({ id: "t1", issueId: "i1", projectId: "p1" });

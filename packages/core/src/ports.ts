@@ -88,6 +88,10 @@ export interface StepStore {
     step: TaskStep,
   ): Promise<{ id: string; lease_generation: number } | null>;
   getLatestDone(taskId: string, step: TaskStep): Promise<{ output: string } | null>;
+  listDone(
+    taskId: string,
+    step: TaskStep,
+  ): Promise<Array<{ attempt: number; output: string }>>;
 }
 
 export interface ApprovalView {
