@@ -3,6 +3,7 @@ import { z } from "zod";
 const SeveritySchema = z.enum(["critical", "high", "medium", "low", "info"]);
 const ConfidenceSchema = z.enum(["low", "medium", "high"]);
 const CommandsSchema = z.record(z.array(z.string()));
+const KnowledgeStatusSchema = z.enum(["draft", "approved", "archived"]);
 
 const AutoFixFields = {
   autoFix: z.boolean().optional(),
@@ -125,6 +126,7 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
       allowBash: z.boolean().optional(),
       allowNetwork: z.boolean().optional(),
       useWorktree: z.boolean().optional(),
+      autoSummary: z.boolean().optional(),
       ...AutoFixFields,
     }),
   }),
@@ -140,6 +142,7 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
       allowBash: z.boolean().optional(),
       allowNetwork: z.boolean().optional(),
       useWorktree: z.boolean().optional(),
+      autoSummary: z.boolean().optional(),
       ...AutoFixFields,
     }),
   }),
@@ -213,6 +216,54 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
       approvalId: z.string().min(1),
       reason: z.string(),
     }),
+  }),
+
+  z.object({
+    ch: z.literal("knowledge.list"),
+    args: z
+      .object({
+        projectId: z.string().min(1).optional(),
+        status: KnowledgeStatusSchema.optional(),
+      })
+      .default({}),
+  }),
+
+  z.object({
+    ch: z.literal("knowledge.get"),
+    args: z.object({ id: z.string().min(1) }),
+  }),
+
+  z.object({
+    ch: z.literal("knowledge.forTask"),
+    args: z.object({ taskId: z.string().min(1) }),
+  }),
+
+  z.object({
+    ch: z.literal("knowledge.generate"),
+    args: z.object({ taskId: z.string().min(1) }),
+  }),
+
+  z.object({
+    ch: z.literal("knowledge.update"),
+    args: z.object({
+      id: z.string().min(1),
+      title: z.string().trim().min(1).max(300).optional(),
+      summary: z.string().max(500).optional(),
+      contentMd: z.string().max(200_000).optional(),
+    }),
+  }),
+
+  z.object({
+    ch: z.literal("knowledge.setStatus"),
+    args: z.object({
+      id: z.string().min(1),
+      status: KnowledgeStatusSchema,
+    }),
+  }),
+
+  z.object({
+    ch: z.literal("knowledge.delete"),
+    args: z.object({ id: z.string().min(1) }),
   }),
 
   z.object({
@@ -295,4 +346,11 @@ export type WorkerEvent =
       projectId: string;
       count: number;
       reasons: Record<string, number>;
+    }
+  | {
+      type: "postmortem_changed";
+      taskId: string;
+      issueId: string;
+      projectId: string;
+      state: string;
     };

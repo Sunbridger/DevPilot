@@ -55,6 +55,30 @@ describe("ipc contract", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("parses knowledge channels and rejects unknown status", () => {
+    expect(
+      IpcRequestSchema.safeParse({ ch: "knowledge.list", args: {} }).success,
+    ).toBe(true);
+    expect(
+      IpcRequestSchema.safeParse({
+        ch: "knowledge.generate",
+        args: { taskId: "t1" },
+      }).success,
+    ).toBe(true);
+    expect(
+      IpcRequestSchema.safeParse({
+        ch: "knowledge.setStatus",
+        args: { id: "k1", status: "nope" },
+      }).success,
+    ).toBe(false);
+    expect(
+      IpcRequestSchema.safeParse({
+        ch: "projects.update",
+        args: { id: "p1", autoSummary: true },
+      }).success,
+    ).toBe(true);
+  });
 });
 
 describe("rpc framing", () => {

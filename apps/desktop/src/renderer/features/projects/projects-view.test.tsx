@@ -35,6 +35,7 @@ function project(): Project {
     autoFixMaxQueued: 1,
     autoFixDailyBudgetCny: 20,
     autoFixEnabledAt: null,
+    autoSummary: false,
     autoFixQueued: 0,
     autoFixSpentTodayCny: 0,
     dataSource: null,

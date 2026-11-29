@@ -169,10 +169,44 @@ export interface Project {
   autoFixMaxQueued: number;
   autoFixDailyBudgetCny: number;
   autoFixEnabledAt: number | null;
+  autoSummary: boolean;
   autoFixQueued: number;
   autoFixSpentTodayCny: number;
   dataSource: ProjectDataSource | null;
   demo: boolean;
+}
+
+export type KnowledgeStatus = "draft" | "approved" | "archived";
+
+export interface PostmortemSummary {
+  id: string;
+  title: string;
+  summary: string | null;
+  status: KnowledgeStatus;
+  projectId: string | null;
+  projectName: string | null;
+  issueId: string | null;
+  issueTitle: string | null;
+  taskId: string | null;
+  rootCauseConfidence: "verified" | "suspected";
+  tags: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface PostmortemDoc extends PostmortemSummary {
+  contentMd: string;
+}
+
+export interface PostmortemJobView {
+  state: "pending" | "running" | "done" | "failed";
+  attempts: number;
+  error: string | null;
+}
+
+export interface PostmortemForTask {
+  doc: PostmortemDoc | null;
+  job: PostmortemJobView | null;
 }
 
 export interface IssueStats {
@@ -271,6 +305,13 @@ export type WorkerEvent =
       projectId: string;
       count: number;
       reasons: Record<string, number>;
+    }
+  | {
+      type: "postmortem_changed";
+      taskId: string;
+      issueId: string;
+      projectId: string;
+      state: string;
     };
 
 export interface SentryConfigView {
