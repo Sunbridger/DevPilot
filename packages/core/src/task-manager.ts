@@ -82,6 +82,7 @@ function planPrompt(
       ? [
           "审批人已对上一版方案提出反馈。新方案必须逐条吸收并修正，不要重复被指出的问题：",
           ...feedback.map((text, index) => `${index + 1}. ${text}`),
+          "反馈中已明确确认的内容视为已知事实，不要再次列为高影响假设。",
         ].join("\n")
       : "",
     "输出必须严格符合 FixPlan JSON schema，形状如下：",
@@ -112,7 +113,7 @@ function planPrompt(
     "assumptions 与 alternatives 都是可选的；正常方案没有假设或备选时省略。",
     "confidence 只能放在 rootCause 内，不要放到顶层。",
     "不要向用户提问；遇到不确定时先继续 Read/Grep 验证。",
-    "无法从代码确认的外部信息写入 assumptions，标注 impact；高影响假设会让自动任务转人工。",
+    "无法从代码确认的外部信息写入 assumptions，标注 impact。impact=high 只用于「假设不成立会改变代码行为或扩大影响面」的情况；只影响是否修复、不影响代码改动的假设标 low 或写入 risks。高影响假设且需要改代码时会让自动任务转人工。",
     "有多个改法时选影响面最小、容易回滚的，其他写入 alternatives。",
     "blocked 是可选字段：只有缺少产品决策或复现信息、完全无法安全产出方案时才输出 { reason, needed }；正常方案绝对不要输出 blocked。",
     "缺失文件/文档类问题：最多读 5 个直接相关文件，不做全仓扫描；evidence 可以指向预期路径和已检查的关键文件。",
@@ -446,7 +447,11 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       ? (normalized.assumptions as Array<Record<string, unknown>>)
       : [];
     const highImpact = assumptions.some((item) => item.impact === "high");
-    const willAutoApprove = autoEligible && confidenceOk && !highImpact;
+    // 不改代码的方案即使假设错了也不会造成代码副作用：允许自动跑到自测/完成
+    const hasCodeChange =
+      Array.isArray(normalized.files) && normalized.files.length > 0;
+    const willAutoApprove =
+      autoEligible && confidenceOk && !(highImpact && hasCodeChange);
 
     await move(task, lease, "PLAN_REVIEW", "RUN_PLAN", {
       silent: willAutoApprove,

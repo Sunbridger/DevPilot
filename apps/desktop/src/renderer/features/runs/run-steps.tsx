@@ -23,7 +23,11 @@ import { Card, SectionTitle } from "../../components/ui/card.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { Stepper } from "./stepper.tsx";
-import { PlanDetails, PlanDiscussion } from "./plan-review.tsx";
+import {
+  PlanDetails,
+  PlanDiscussion,
+  PlanGateNotice,
+} from "./plan-review.tsx";
 import { MemoryRefsCard, memoryRefsFromEvents } from "./memory-refs.tsx";
 import { LogStream, agentLogEvents } from "./log-stream.tsx";
 import { VerifyCard } from "./verify-card.tsx";
@@ -181,6 +185,7 @@ function StepBody({
       return task.plan ? (
         <div className="flex flex-col gap-3">
           <PlanDetails plan={task.plan} />
+          <PlanGateNotice plan={task.plan} />
           <MemoryRefsCard refs={memoryRefsFromEvents(events)} />
           <PlanDiscussion
             task={task}

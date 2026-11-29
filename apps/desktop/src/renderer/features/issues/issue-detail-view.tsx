@@ -44,6 +44,7 @@ import { EmptyState } from "../../components/ui/empty.tsx";
 import { Tooltip } from "../../components/ui/tooltip.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
 import { useIssueActions } from "./actions.ts";
+import { planGate } from "../../lib/plan-gate.ts";
 import { PropertiesPanel } from "./properties-panel.tsx";
 import { IssueEditDialog } from "./issue-edit-dialog.tsx";
 import { RunSteps } from "../runs/run-steps.tsx";
@@ -108,6 +109,7 @@ export function IssueDetailView({
   const activeTask =
     issue?.tasks.find((task) => ACTIVE.has(task.status)) ?? null;
   const { data: activeTaskDetail } = useTask(activeTask?.id ?? null);
+  const approvalGate = planGate(activeTaskDetail?.plan ?? null);
   useEffect(() => {
     setPlanDraft("");
   }, [activeTask?.id]);
@@ -264,11 +266,13 @@ export function IssueDetailView({
               <Button
                 variant="primary"
                 size="sm"
-                disabled={approving}
+                disabled={approving || approvalGate.disabled}
                 title={
-                  planDraft.trim()
-                    ? "批准方案，讨论区输入的内容会一并保存为审批备注"
-                    : "批准方案并开始修复"
+                  approvalGate.disabled
+                    ? `${approvalGate.reason} ${approvalGate.guidance}`
+                    : planDraft.trim()
+                      ? "批准方案，讨论区输入的内容会一并保存为审批备注"
+                      : "批准方案并开始修复"
                 }
                 onClick={() => void approvePlan()}
               >

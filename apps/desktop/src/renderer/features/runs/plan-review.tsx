@@ -2,11 +2,13 @@ import { useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
+  AlertTriangle,
   ChevronDown,
   ChevronUp,
   SendHorizontal,
 } from "lucide-react";
 import type { FixPlan, TaskDetail } from "../../lib/types.ts";
+import { planGate } from "../../lib/plan-gate.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { timeAgo } from "../../lib/format.ts";
@@ -29,6 +31,25 @@ const CONFIDENCE: Record<
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <h4 className="mb-2 text-caption font-medium text-ink-3">{children}</h4>
+  );
+}
+
+export function PlanGateNotice({ plan }: { plan: FixPlan }) {
+  const gate = planGate(plan);
+  if (!gate.disabled) return null;
+  return (
+    <section className="flex items-start gap-2.5 rounded-control border border-warning/25 bg-warning-soft px-4 py-3">
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+      <div className="min-w-0">
+        <p className="text-label font-medium text-warning">自动修复已暂停</p>
+        <p className="mt-0.5 text-caption leading-5 text-warning/90">
+          {gate.reason}
+        </p>
+        <p className="mt-1 text-caption leading-5 text-warning/80">
+          {gate.guidance}
+        </p>
+      </div>
+    </section>
   );
 }
 

@@ -681,6 +681,28 @@ describe("task manager", () => {
     expect((await tasks.get(task.id))!.status).toBe("PLAN_REVIEW");
   });
 
+  it("auto-approves a no-change plan even with a high-impact assumption", async () => {
+    const { tm, tasks, state } = setup({ autoFixRequireApproval: false });
+    state.agentStructured = {
+      ...validPlan,
+      files: [],
+      steps: [],
+      assumptions: [
+        { statement: "only web calls it", ifWrong: "mobile breaks", impact: "high" },
+      ],
+    };
+    const task = await tm.enqueue({
+      issueId: "i1",
+      projectId: "p1",
+      origin: "auto",
+      baseCommit: "abc1234",
+    });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("EXECUTING");
+  });
+
   it("auto-approves a low-impact assumption", async () => {
     const { tm, tasks, state } = setup({ autoFixRequireApproval: false });
     state.agentStructured = {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 import type { FixPlan } from "../../lib/types.ts";
-import { PlanDetails } from "./plan-review.tsx";
+import { PlanDetails, PlanGateNotice } from "./plan-review.tsx";
 
 const plan: FixPlan = {
   summary: "修复 401",
@@ -36,6 +36,12 @@ describe("plan details", () => {
     expect(screen.getByText("备选方案")).toBeTruthy();
     expect(screen.getByText(/改调用方/)).toBeTruthy();
     expect(screen.getByText(/缺少期望行为/)).toBeTruthy();
+  });
+
+  it("explains why approval is disabled", () => {
+    render(<PlanGateNotice plan={plan} />);
+    expect(screen.getByText("自动修复已暂停")).toBeTruthy();
+    expect(screen.getByText(/重新修复/)).toBeTruthy();
   });
 
   it("renders an old plan without the new fields", () => {
