@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>DevPilot · 复盘记忆整理设计（Claude Code 模式）</title>
+<style>
+  :root {
+    --ink: #1b1b1f;
+    --ink-2: #4b4b55;
+    --ink-3: #7a7a86;
+    --line: #e5e5ea;
+    --bg: #fbfbfc;
+    --card: #ffffff;
+    --accent: #2f6df6;
+    --accent-soft: #eef3ff;
+    --warn: #b45309;
+    --warn-soft: #fff7ed;
+    --danger: #b42318;
+    --danger-soft: #fef3f2;
+    --ok: #067647;
+    --ok-soft: #ecfdf3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  }
+  main { max-width: 1020px; margin: 0 auto; padding: 48px 28px 96px; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 44px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 24px 0 8px; }
+  p { margin: 8px 0; color: var(--ink-2); }
+  ul, ol { margin: 8px 0; padding-left: 22px; color: var(--ink-2); }
+  li { margin: 4px 0; }
+  code, .mono { font-family: var(--mono); font-size: 13px; }
+  code { background: #f3f3f6; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  pre {
+    background: #14141a; color: #e8e8ef; padding: 14px 16px; border-radius: 10px;
+    overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+  }
+  .meta { color: var(--ink-3); font-size: 13px; margin-bottom: 28px; }
+  .meta b { color: var(--ink-2); font-weight: 500; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; margin: 14px 0;
+  }
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; color: var(--ink-2); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .callout.danger { border-color: var(--danger); background: var(--danger-soft); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-3); margin-right: 6px; }
+  .tag.rec { border-color: #b7cdfb; background: var(--accent-soft); color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+  td { color: var(--ink-2); }
+  .flow { display: grid; gap: 8px; margin: 12px 0; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+  .step .n { width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; margin-top: 3px; }
+  .step .t { color: var(--ink-2); }
+  .step .t b { color: var(--ink); font-weight: 600; }
+  .muted { color: var(--ink-3); font-size: 12.5px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .tree { font-family: var(--mono); font-size: 12.5px; line-height: 1.8; color: var(--ink-2); background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>复盘记忆整理设计 · Claude Code 模式</h1>
+  <p class="meta">
+    日期 <b>2026-11-29</b> · 状态 <b>待评审</b> · 关联
+    <code>knowledge</code> <code>core</code> <code>worker</code> <code>db</code> <code>复盘 UI</code>
+  </p>
+
+  <h2>1. 目标</h2>
+  <p>
+    把「每个任务一篇复盘」逐步整理成「一个项目的小索引 + 按主题合并的记忆文件」：
+    规划时只注入索引，Agent 按需读正文；后台定期把重复的原始复盘合并成主题记忆。
+    方向直接参考 Claude Code 的 auto-memory / auto-dream：小索引、主题文件、按需读取、后台 consolidation。
+  </p>
+  <div class="callout">
+    <b>不直接打开 SDK 的 autoMemory / autoDream 开关。</b>
+    原因是本项目的复盘有审批、来源与回滚要求：Claude Code 的自动记忆会绕过 `draft → approved`，
+    写入的内容也不在我们的 SQLite 事实源里。这里采用它的<strong>结构</strong>，写入仍走 DevPilot 的审批链路。
+  </div>
+
+  <h2>2. 目标形态</h2>
+  <div class="tree">~/Library/Application Support/devpilot/memory/&lt;projectId&gt;/
+├── MEMORY.md                  # 小索引，Plan prompt 注入的就是它
+├── topics/
+│   ├── topic_auth-session.md  # 合并后的主题记忆
+│   └── topic_api-client.md
+└── postmortems/
+    ├── pm_8df206c7-....md     # 原始复盘，永久保留
+    └── pm_0c1d2e3f-....md</div>
+  <p>
+    <b>MEMORY.md 是投影，不是事实源。</b>事实仍在 `knowledge_documents`；
+    文件由 worker 物化，用户编辑走 UI 更新 DB，再写穿到文件。
+  </p>
+
+  <h3>索引格式（硬上限 3000 字）</h3>
+  <pre># 项目记忆
+
+## 主题记忆
+- topics/topic_auth-session.md | 登录态与 401 | 涉及 src/auth/* | 并发刷新、token 覆盖、重试风暴
+
+## 最近复盘
+- postmortems/pm_8df206c7.md | 登录后刷新导致 401 循环 | 涉及 src/auth.ts | JWT 刷新未加锁
+- postmortems/pm_0c1d2e3f.md | 退出登录后仍带旧 token | 涉及 src/auth.ts | 清理时机晚于请求</pre>
+  <ul>
+    <li>主题记忆在前，最近未合并的原始复盘在后；已合并的原始复盘不再进索引。</li>
+    <li>每条仍然只有一句摘要与最多 3 个文件路径，继续沿用现有截断规则。</li>
+    <li>整个文件 3000 字截断；主题最多 10 条，最近原始复盘最多 20 条。</li>
+    <li>Plan prompt 注入 MEMORY.md 内容 + 目录路径 + 「最多读 3 篇」规则。</li>
+  </ul>
+
+  <h2>3. 数据模型</h2>
+  <pre>knowledge_documents 增加：
+  kind          'postmortem' | 'topic'     -- 现有 kind 字段复用
+  source_ids    TEXT NOT NULL DEFAULT '[]' -- topic 的来源复盘 id 列表
+  superseded_by TEXT NULL                  -- 原始复盘被哪篇 topic 合并
+  pinned        INTEGER NOT NULL DEFAULT 0 -- 固定进索引，不参与轮转
+
+新增：
+  memory_compaction_jobs (
+    id, project_id, state, attempts, error, lease_until, created_at, updated_at
+  )
+  UNIQUE(project_id)  -- 同一项目同时只跑一个整理任务</pre>
+  <p class="muted">
+    不新增版本历史：topic 也是一篇普通复盘，用户可直接编辑；需要重新合并时生成新的草稿，
+    旧 topic 变 `archived`，来源复盘改指到新 topic。
+  </p>
+
+  <h2>4. 规划时怎么加载</h2>
+  <div class="flow">
+    <div class="step"><div class="n">1</div><div class="t"><b>物化</b>：每次规划开始，把该项目 approved 的 topic 与未合并 postmortem 写成文件，并生成 MEMORY.md。</div></div>
+    <div class="step"><div class="n">2</div><div class="t"><b>注入</b>：Plan prompt 只带 MEMORY.md 的内容（≤3000 字）与目录路径；主题条目优先。</div></div>
+    <div class="step"><div class="n">3</div><div class="t"><b>按需读</b>：Agent 自己判断相关性，用 Read 打开 `topics/...` 或 `postmortems/...`，最多 3 篇。</div></div>
+    <div class="step"><div class="n">4</div><div class="t"><b>记录引用</b>：继续写 `memory_refs` 快照，增加 `kind` 字段，方案侧标注「主题记忆 / 原始复盘」。</div></div>
+  </div>
+  <p>
+    预算：有索引时 Plan 仍为 20 turns / $1.0；没有 approved 记忆时不注入，维持 16 / $0.75。
+  </p>
+
+  <h2>5. 后台整理（auto-dream 式）</h2>
+  <h3>触发</h3>
+  <ul>
+    <li>项目 approved 且未合并的原始复盘 ≥ 20 篇；或</li>
+    <li>距上次整理新增 ≥ 8 篇；或</li>
+    <li>用户在「复盘」页点「整理项目记忆」。</li>
+  </ul>
+  <p>触发只入队，不在任务 tick 里同步执行；独立 5 秒轮询、10 分钟租约、全局并发 1。</p>
+
+  <h3>流程</h3>
+  <div class="flow">
+    <div class="step"><div class="n">1</div><div class="t"><b>取候选</b>：最近 20 篇未合并 approved 复盘，含标题、摘要、标签、正文与验证结果。</div></div>
+    <div class="step"><div class="n">2</div><div class="t"><b>只读 Agent</b>：按目录/模块聚类，只处理 ≥3 篇的组；输出主题草稿 JSON（标题、摘要、正文、标签、来源 id）。</div></div>
+    <div class="step"><div class="n">3</div><div class="t"><b>校验</b>：来源 id 必须存在且属于本项目；正文必须引用来源；不满足则整份作废。</div></div>
+    <div class="step"><div class="n">4</div><div class="t"><b>落库</b>：每个主题写 `<code>kind='topic'</code>`、`status='draft'`、`source_ids`；不自动替换旧 topic。</div></div>
+    <div class="step"><div class="n">5</div><div class="t"><b>人工确认</b>：用户确认后 topic 变 `approved`，来源复盘写 `superseded_by`，退出索引；旧 topic（若有）变 `archived`。</div></div>
+  </div>
+
+  <h3>主题记忆写什么</h3>
+  <pre># 登录态与 401
+
+## 适用场景
+src/auth/*、需要刷新 token 的请求链路
+
+## 反复出现的根因
+- 并发刷新没有锁，多个请求同时覆盖 token
+- 退出登录清理晚于在途请求
+
+## 错误做法
+- 每个请求各自刷新
+- 用全局 try/catch 吞掉 401
+
+## 有效做法
+- 单飞刷新 + 等待队列
+- 退出时取消在途请求
+
+## 适用边界
+- 不适用于第三方 OAuth 回调
+
+## 来源
+- pm_8df206c7（登录后刷新导致 401 循环）
+- pm_0c1d2e3f（退出登录后仍带旧 token）</pre>
+
+  <h2>6. 审批与回滚</h2>
+  <table>
+    <tr><th>动作</th><th>结果</th></tr>
+    <tr><td>确认 topic</td><td>topic → approved；来源复盘 → `superseded_by=topicId`；旧 topic → archived；索引重建</td></tr>
+    <tr><td>拒绝 topic</td><td>topic 保持 draft 或删除；来源复盘继续留在索引</td></tr>
+    <tr><td>停用 topic</td><td>topic → archived；来源复盘 `superseded_by` 清空，重新进索引</td></tr>
+    <tr><td>删除 topic</td><td>同停用，然后硬删除；来源复盘恢复</td></tr>
+    <tr><td>用户编辑 topic</td><td>直接改正文，无版本；下一次整理不会覆盖，只有用户触发的重新合并才生成新草稿</td></tr>
+  </table>
+  <div class="callout warn">
+    自动整理永远不覆盖用户编辑过的 topic。需要重新合并时，新结果作为<strong>新的草稿</strong>出现，
+    由用户决定是否替换。
+  </div>
+
+  <h2>7. UI</h2>
+  <ul>
+    <li><b>复盘列表</b>：增加类型标记「主题记忆 / 复盘」；主题行显示来源数量；支持筛选。</li>
+    <li><b>复盘详情</b>：主题记忆额外显示「来源复盘」列表；停用/删除时按上表恢复来源。</li>
+    <li><b>整理入口</b>：复盘页顶部「整理项目记忆」按钮，入队后显示进度；无候选时按钮禁用。</li>
+    <li><b>方案步骤</b>：「参考复盘」卡片区分「主题记忆」与「原始复盘」。</li>
+    <li><b>文件预览</b>：预览 MEMORY.md 或对应 topic/postmortem 文件；路径带 `topics/` 或 `postmortems/`。</li>
+  </ul>
+
+  <h2>8. 指标</h2>
+  <table>
+    <tr><th>指标</th><th>来源</th><th>期望</th></tr>
+    <tr><td>MEMORY.md 字数</td><td>物化时统计</td><td>稳定 ≤3000</td></tr>
+    <tr><td>主题 / 原始索引条数</td><td>物化时统计</td><td>主题上升、原始下降</td></tr>
+    <tr><td>复盘命中率</td><td>`memory_refs` / 规划次数</td><td>不下降</td></tr>
+    <tr><td>整理成本</td><td>compaction job 的 costUsd</td><td>每项目每月可接受</td></tr>
+    <tr><td>人工编辑率</td><td>knowledge.update / 生成数</td><td>topic 低于原始复盘</td></tr>
+  </table>
+
+  <h2>9. 风险</h2>
+  <table>
+    <tr><th>风险</th><th>处理</th></tr>
+    <tr><td>合并丢细节</td><td>原始复盘永久保留；topic 正文必须列来源 id；可回滚</td></tr>
+    <tr><td>合并不准</td><td>只处理 ≥3 篇的组；草稿人工确认；不自动替换用户编辑的 topic</td></tr>
+    <tr><td>整理任务与规划并发</td><td>作业租约 + 每项目唯一；物化只写文件，不改任务状态</td></tr>
+    <tr><td>索引仍可能满</td><td>主题优先 + 原始最多 20 条 + 3000 字硬上限；pin 条目优先</td></tr>
+    <tr><td>Agent 幻觉来源</td><td>来源 id 校验；正文必须包含来源标题；失败整份作废</td></tr>
+  </table>
+
+  <h2>10. 已定的取舍</h2>
+  <ul>
+    <li>采用 Claude Code 的结构，不启用 SDK 的 autoMemory / autoDream 开关。</li>
+    <li>整理结果先 `draft`，人工确认后才合并；不自动覆盖用户编辑。</li>
+    <li>原始复盘永不删除，只退出索引；停用/删除 topic 会自动恢复来源。</li>
+    <li>不引入向量检索；先靠主题合并 + 路径/关键词。</li>
+  </ul>
+
+  <h2>11. 已确认与默认值</h2>
+  <ul>
+    <li><b>触发</b>：未合并复盘 ≥20 篇，或距上次整理新增 ≥8 篇；也可手动触发。</li>
+    <li><b>索引容量</b>（默认）：主题最多 10 条、最近原始复盘最多 20 条、总字数 ≤3000。</li>
+    <li><b>项目开关</b>（默认）：不新增项目级开关；自动触发默认开启，用户可随时手动整理。</li>
+    <li><b>审批</b>：整理产物一律 `draft`，人工确认后才合并。</li>
+  </ul>
+</main>
+</body>
+</html>

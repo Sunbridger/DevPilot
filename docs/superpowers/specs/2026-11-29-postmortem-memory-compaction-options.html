@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>DevPilot · 复盘长期记忆压缩方案选型</title>
+<style>
+  :root {
+    --ink: #1b1b1f;
+    --ink-2: #4b4b55;
+    --ink-3: #7a7a86;
+    --line: #e5e5ea;
+    --bg: #fbfbfc;
+    --card: #ffffff;
+    --accent: #2f6df6;
+    --accent-soft: #eef3ff;
+    --warn: #b45309;
+    --warn-soft: #fff7ed;
+    --danger: #b42318;
+    --danger-soft: #fef3f2;
+    --ok: #067647;
+    --ok-soft: #ecfdf3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 48px 28px 96px; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 44px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 24px 0 8px; }
+  p { margin: 8px 0; color: var(--ink-2); }
+  ul, ol { margin: 8px 0; padding-left: 22px; color: var(--ink-2); }
+  li { margin: 4px 0; }
+  code, .mono { font-family: var(--mono); font-size: 13px; }
+  code { background: #f3f3f6; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  pre {
+    background: #14141a; color: #e8e8ef; padding: 14px 16px; border-radius: 10px;
+    overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+  }
+  .meta { color: var(--ink-3); font-size: 13px; margin-bottom: 28px; }
+  .meta b { color: var(--ink-2); font-weight: 500; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; margin: 14px 0;
+  }
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; color: var(--ink-2); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .callout.danger { border-color: var(--danger); background: var(--danger-soft); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-3); margin-right: 6px; }
+  .tag.rec { border-color: #b7cdfb; background: var(--accent-soft); color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+  td { color: var(--ink-2); }
+  .flow { display: grid; gap: 8px; margin: 12px 0; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+  .step .n { width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; margin-top: 3px; }
+  .step .t { color: var(--ink-2); }
+  .step .t b { color: var(--ink); font-weight: 600; }
+  .muted { color: var(--ink-3); font-size: 12.5px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .option-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .option-head h3 { margin: 0; }
+  .pros li::marker { color: var(--ok); }
+  .cons li::marker { color: var(--danger); }
+  @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>复盘长期记忆压缩 · 方案选型</h1>
+  <p class="meta">
+    日期 <b>2026-11-29</b> · 状态 <b>选型讨论</b> · 关联
+    <code>knowledge</code> <code>core</code> <code>worker</code> <code>复盘</code>
+  </p>
+
+  <h2>1. 先看清问题：真正会涨的是什么</h2>
+  <p>
+    当前已经有两道硬上限：每篇复盘标题 40 字、摘要 80 字、最多 3 个文件路径；
+    Plan 索引最多 50 条、整段 3000 字。所以<strong>提示词不会线性爆炸</strong>，
+    50 篇以后会被截断。真正的问题是下面三件事：
+  </p>
+  <table>
+    <tr><th>问题</th><th>表现</th><th>后果</th></tr>
+    <tr>
+      <td>覆盖丢失</td>
+      <td>索引永远只取最近 50 篇，旧复盘被挤出</td>
+      <td>半年前的同类问题不再被参考，代码层没有报错，只是“变笨”</td>
+    </tr>
+    <tr>
+      <td>重复与碎片</td>
+      <td>同一模块的 10 篇复盘讲同一类根因，各自一句经验</td>
+      <td>索引里大量近义条目，占预算但不增加信息量</td>
+    </tr>
+    <tr>
+      <td>缺少全局结论</td>
+      <td>每篇只讲“这次怎么修”，没有“这个模块的长期规律”</td>
+      <td>Agent 读到 3 篇也只能拼出局部，无法形成稳定策略</td>
+    </tr>
+  </table>
+  <div class="callout">
+    <b>结论：</b>需要解决的不是“prompt 太长”，而是“知识没有被合并成更高层的记忆”。
+    压缩的目标是<strong>在同样的 3000 字内放更少但更通用的条目</strong>，而不是简单删旧。
+  </div>
+
+  <h2>2. 参考：主流 harness 怎么做长期记忆</h2>
+  <table>
+    <tr><th>产品 / 框架</th><th>做法</th><th>可借鉴点</th></tr>
+    <tr>
+      <td><b>Claude Code</b></td>
+      <td>
+        <code>CLAUDE.md</code> 负责项目约束；auto-memory 用一个小索引
+        （<code>MEMORY.md</code>）+ 按主题拆分的记忆文件，会话开始读索引、需要时读正文；
+        另有后台记忆整理（SDK 的 <code>autoDreamEnabled</code>，即 auto-dream）。
+      </td>
+      <td>索引小、正文按需读；后台 consolidation；一条记忆只存一个事实，更新而不是重复追加。</td>
+    </tr>
+    <tr>
+      <td><b>Cline Memory Bank</b></td>
+      <td>固定几份 Markdown：项目简介、当前上下文、系统模式、进度等，任务开始时读取，重要节点更新。</td>
+      <td>“主题文件”比“按任务流水账”更稳定；适合人工可读。</td>
+    </tr>
+    <tr>
+      <td><b>Cursor Rules / Windsurf Memories</b></td>
+      <td>规则按作用域（全局/项目/目录）和触发方式（总是、自动匹配、手动）管理；用户可编辑、停用、删除。</td>
+      <td>作用域和触发条件比“全量注入”更省；人始终能接管。</td>
+    </tr>
+    <tr>
+      <td><b>Devin Knowledge</b></td>
+      <td>从任务里抽取知识条目，带触发条件与作用域，相关任务时才检索；条目可编辑。</td>
+      <td>写入时就去重/抽象，而不是等索引满了再处理。</td>
+    </tr>
+    <tr>
+      <td><b>Letta / MemGPT</b></td>
+      <td>核心记忆（有界、可自编辑）+ 归档记忆（检索）；睡眠时整理与摘要。</td>
+      <td>分层：少量“核心结论”常驻，细节放归档；定期合并。</td>
+    </tr>
+  </table>
+  <p class="muted">
+    共同模式：<b>小索引 + 主题文件 + 后台合并 + 人工可编辑</b>。
+    没有主流方案把“所有原始条目全量塞进系统提示”。
+  </p>
+
+  <h2>3. 候选方案</h2>
+
+  <div class="card">
+    <div class="option-head">
+      <h3>A. 分层记忆 + 定期合并</h3>
+      <span class="tag rec">推荐主路线</span>
+    </div>
+    <p>
+      原始复盘永久保留；当项目 approved 复盘超过阈值（如 30 篇）或索引超过 2400 字时，
+      后台“整理任务”按模块/文件聚类，把同类旧复盘合并成一篇“主题记忆”（如
+      <code>auth-session.md</code>），保留来源链接；原始文档标记为“已合并”，不再进索引。
+    </p>
+    <div class="two-col">
+      <div>
+        <p><b>优点</b></p>
+        <ul class="pros">
+          <li>索引条目变少、信息密度变高，旧知识不会凭空消失</li>
+          <li>主题记忆是人类可读的“模块错题本”，可审核、可回滚</li>
+          <li>合并发生在后台，不增加单次 Plan 的延迟</li>
+        </ul>
+      </div>
+      <div>
+        <p><b>代价</b></p>
+        <ul class="cons">
+          <li>需要一次额外的只读 Agent 调用与合并任务调度</li>
+          <li>合并可能丢失细节，必须保留原始文档和来源</li>
+          <li>不能覆盖用户手工编辑过的文档，合并策略更复杂</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted">适用：复盘数量持续增长、同一模块反复出问题、希望长期运行。</p>
+  </div>
+
+  <div class="card">
+    <div class="option-head">
+      <h3>B. 全量保留 + 按相关性取 Top-K</h3>
+    </div>
+    <p>
+      不做合并。每次规划时用当前堆栈文件路径与复盘“涉及文件”重合度、标题关键词、
+      最近引用次数打分，只把最相关的 3–5 条完整摘要/片段注入，其余仍可被 Agent 按需读。
+    </p>
+    <div class="two-col">
+      <div>
+        <p><b>优点</b></p>
+        <ul class="pros">
+          <li>没有合并损失，任何一篇都能被检索到</li>
+          <li>实现小、可解释、无额外 Agent 成本</li>
+          <li>和现有“索引 + 按需 Read”天然兼容</li>
+        </ul>
+      </div>
+      <div>
+        <p><b>代价</b></p>
+        <ul class="cons">
+          <li>检索靠词面/路径，换一种说法就漏</li>
+          <li>不解决重复条目；条目总数仍无限增长</li>
+          <li>没有“模块级结论”，只有单条经验</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted">适用：复盘量中等、问题集中在少数文件、暂时不想引入合并任务。</p>
+  </div>
+
+  <div class="card">
+    <div class="option-head">
+      <h3>C. 索引轮转 + 人工 pin</h3>
+    </div>
+    <p>
+      索引只放最近 N 篇 + 用户 pin 的条目；其余归档但不删除。
+      用户可以把长期有效的复盘固定，保证它永远在索引里。
+    </p>
+    <div class="two-col">
+      <div>
+        <p><b>优点</b></p>
+        <ul class="pros">
+          <li>几乎零成本，今天就能做</li>
+          <li>人工判断哪些经验重要，确定性最高</li>
+        </ul>
+      </div>
+      <div>
+        <p><b>代价</b></p>
+        <ul class="cons">
+          <li>不 pin 的旧知识默认消失</li>
+          <li>依赖用户持续维护，容易荒废</li>
+          <li>不解决重复与碎片</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted">适用：过渡方案，或作为 A 的补充（pin 的条目永远优先）。</p>
+  </div>
+
+  <div class="card">
+    <div class="option-head">
+      <h3>D. 向量 RAG</h3>
+    </div>
+    <p>
+      用 embedding 建索引（<code>sqlite-vec</code> 或外部向量库），规划时按语义相似度取 Top-K。
+    </p>
+    <div class="two-col">
+      <div>
+        <p><b>优点</b></p>
+        <ul class="pros">
+          <li>语义检索最强，换说法也能命中</li>
+          <li>不需要把全部内容塞进 prompt</li>
+        </ul>
+      </div>
+      <div>
+        <p><b>代价</b></p>
+        <ul class="cons">
+          <li>需要 embedding 服务或本地模型，增加依赖、成本与隐私面</li>
+          <li>要维护向量表、重建索引、处理模型版本</li>
+          <li>对几十到几百篇的规模，收益不一定覆盖复杂度</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted">适用：几千篇以上、跨项目检索、词面匹配明显不够时。</p>
+  </div>
+
+  <div class="card">
+    <div class="option-head">
+      <h3>E. 写时合并（生成复盘前先找相似旧复盘）</h3>
+    </div>
+    <p>
+      每生成一篇新复盘前，先检索相似旧复盘，让总结 Agent 选择“合并进旧主题”或“新建”。
+      从源头控制条目数量。
+    </p>
+    <div class="two-col">
+      <div>
+        <p><b>优点</b></p>
+        <ul class="pros">
+          <li>增长最慢，重复最少</li>
+          <li>新知识立刻进入正确主题</li>
+        </ul>
+      </div>
+      <div>
+        <p><b>代价</b></p>
+        <ul class="cons">
+          <li>每次复盘都多一次检索/合并判断</li>
+          <li>容易覆盖用户编辑内容，冲突处理复杂</li>
+          <li>“相似”判断本身依赖模型或词面，可能合错</li>
+        </ul>
+      </div>
+    </div>
+    <p class="muted">适用：写入频率高、重复问题极多；更适合作为 A 的补充，而不是唯一机制。</p>
+  </div>
+
+  <h2>4. 方案对比</h2>
+  <table>
+    <tr>
+      <th>维度</th><th>A 分层合并</th><th>B 相关性 Top-K</th><th>C 轮转 + pin</th><th>D 向量 RAG</th><th>E 写时合并</th>
+    </tr>
+    <tr><td>prompt 是否可控</td><td>是</td><td>是</td><td>是</td><td>是</td><td>是</td></tr>
+    <tr><td>旧知识覆盖</td><td>高（变成主题）</td><td>中（词面命中）</td><td>低（靠 pin）</td><td>高</td><td>高</td></tr>
+    <tr><td>重复条目</td><td>显著减少</td><td>不解决</td><td>不解决</td><td>不解决</td><td>显著减少</td></tr>
+    <tr><td>信息损失风险</td><td>中（可回滚）</td><td>无</td><td>低</td><td>无</td><td>中（可回滚）</td></tr>
+    <tr><td>实现复杂度</td><td>中</td><td>低</td><td>很低</td><td>高</td><td>中高</td></tr>
+    <tr><td>额外成本</td><td>偶尔一次整理</td><td>无</td><td>无</td><td>每次检索</td><td>每次生成</td></tr>
+    <tr><td>人工可控</td><td>高（草稿审批）</td><td>高</td><td>高</td><td>中</td><td>中</td></tr>
+    <tr><td>适合规模</td><td>几十到几百</td><td>几十到几百</td><td>几十</td><td>上千+</td><td>高频写入</td></tr>
+  </table>
+
+  <h2>5. 推荐：B + C 先落地，A 作为下一阶段</h2>
+  <div class="callout ok">
+    <b>近期（低风险）：</b>先做 B 的相关性短名单 + C 的 pin/轮转。
+    它们不改数据结构，只改“索引里放哪几条”，能立刻改善覆盖和预算。
+    <br />
+    <b>中期（解决增长）：</b>上 A。保留全部原始复盘，后台把同模块的旧复盘合并成主题记忆，
+    草稿审批后才生效。这样索引里的条目数会下降，而不是无限增长。
+    <br />
+    <b>暂不做 D：</b>当前规模（几十到几百篇）下，词面 + 路径 + 主题合并足够；向量 RAG 留到有明确漏检数据再说。
+  </div>
+
+  <h3>建议的索引结构</h3>
+  <pre>项目记忆索引（硬上限 3000 字）
+├─ 固定条目（pin，最多 5 条）
+├─ 主题记忆（合并产物，最多 10 条）
+│    auth-session.md | 登录态与 401 | 涉及 src/auth/* | 并发刷新、token 覆盖、重试风暴
+├─ 最近原始复盘（未合并，最多 20 条）
+│    pm_xxx.md | 登录后刷新导致 401 循环 | 涉及 src/auth.ts | JWT 刷新未加锁
+└─ 规则：先读索引，相关时 Read 最多 3 篇；历史可能过时，以当前代码为准</pre>
+
+  <h3>合并任务（A）的触发与流程</h3>
+  <div class="flow">
+    <div class="step"><div class="n">1</div><div class="t"><b>触发</b>：approved 复盘 > 30 篇，或索引估算 > 2400 字，或用户点「整理项目记忆」；同一项目同时只跑一个整理任务。</div></div>
+    <div class="step"><div class="n">2</div><div class="t"><b>聚类</b>：按涉及文件目录 + 标题关键词分组；只处理 ≥3 篇的组，避免硬凑。</div></div>
+    <div class="step"><div class="n">3</div><div class="t"><b>生成主题草稿</b>：只读 Agent 输入该组所有复盘与验证结果，输出「症状 / 根因模式 / 错误做法 / 有效做法 / 适用边界 / 来源」。</div></div>
+    <div class="step"><div class="n">4</div><div class="t"><b>人工确认</b>：主题记忆先落 <code>draft</code>，用户在复盘模块确认后变 <code>approved</code>；原复盘标记 <code>superseded_by</code>，内容不删。</div></div>
+    <div class="step"><div class="n">5</div><div class="t"><b>索引重建</b>：主题记忆优先进索引；被合并的原始复盘退出索引，但仍可在复盘模块查看、搜索、回滚。</div></div>
+  </div>
+
+  <h3>数据模型（建议）</h3>
+  <pre>knowledge_documents 增加：
+  kind        'postmortem' | 'topic'
+  status      'draft' | 'approved' | 'archived' | 'superseded'（或保留 archived + superseded_by）
+  pinned      0 | 1
+  superseded_by TEXT NULL   -- 指向合并后的主题记忆
+  last_used_at INTEGER NULL -- 由 memory_refs 快照回写，用于热度/轮转
+
+新增 tasks：
+  memory_compaction_jobs（project_id, state, attempts, lease_until, ...）
+  复用现有作业轮询模式，避免阻塞任务 tick。</pre>
+
+  <h3>如何衡量是否有效</h3>
+  <table>
+    <tr><th>指标</th><th>怎么取</th><th>期望</th></tr>
+    <tr><td>索引字数 / 条目数</td><td>构建 prompt 时统计</td><td>稳定在 3000 字以内，条目数下降</td></tr>
+    <tr><td>复盘命中率</td><td><code>memory_refs</code> 事件 / 规划次数</td><td>不下降</td></tr>
+    <tr><td>重复率</td><td>同模块复盘的文件重合 + 标题相似度</td><td>合并后下降</td></tr>
+    <tr><td>规划成本与成功率</td><td>现有 usage/result + 任务状态</td><td>不因记忆变差</td></tr>
+    <tr><td>人工编辑率</td><td>knowledge.update 次数 / 生成次数</td><td>主题记忆应低于原始复盘</td></tr>
+  </table>
+
+  <h2>6. 边界与反目标</h2>
+  <ul>
+    <li><b>不删除原始复盘</b>：合并只改变“是否进索引”，原始文档永久保留，可回滚。</li>
+    <li><b>不覆盖用户编辑</b>：用户改过的复盘不参与自动合并，只能用户手动选择合并。</li>
+    <li><b>不在任务执行中整理</b>：整理任务与规划/执行并发隔离，避免读写冲突。</li>
+    <li><b>不把主题记忆全量注入</b>：主题也走索引 + 按需 Read，保持预算可控。</li>
+    <li><b>不追求自动完美</b>：合并结果是草稿，人工确认才算生效。</li>
+  </ul>
+
+  <h2>7. 需要你定的点</h2>
+  <ol>
+    <li>合并触发阈值：30 篇 / 2400 字是否合适，还是更早（如 20 篇）？</li>
+    <li>主题记忆是否必须人工确认，还是允许“高置信度自动启用”？</li>
+    <li>被合并的原始复盘是否完全退出索引，还是保留“最近 5 篇”作为兜底？</li>
+    <li>pin 的条目上限与入口：复盘列表行内 pin，还是详情页？</li>
+  </ol>
+</main>
+</body>
+</html>
