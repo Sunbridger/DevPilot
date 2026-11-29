@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>DevPilot · 修复复盘与项目错题本设计（草案）</title>
+<style>
+  :root {
+    --ink: #1b1b1f;
+    --ink-2: #4b4b55;
+    --ink-3: #7a7a86;
+    --line: #e5e5ea;
+    --bg: #fbfbfc;
+    --card: #ffffff;
+    --accent: #2f6df6;
+    --accent-soft: #eef3ff;
+    --warn: #b45309;
+    --warn-soft: #fff7ed;
+    --danger: #b42318;
+    --danger-soft: #fef3f2;
+    --ok: #067647;
+    --ok-soft: #ecfdf3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.7 -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif;
+  }
+  main { max-width: 980px; margin: 0 auto; padding: 48px 28px 96px; }
+  h1 { font-size: 26px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -0.01em; }
+  h2 { font-size: 19px; margin: 44px 0 12px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15px; margin: 24px 0 8px; }
+  p { margin: 8px 0; color: var(--ink-2); }
+  ul, ol { margin: 8px 0; padding-left: 22px; color: var(--ink-2); }
+  li { margin: 4px 0; }
+  code, .mono { font-family: var(--mono); font-size: 13px; }
+  code { background: #f3f3f6; padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+  pre {
+    background: #14141a; color: #e8e8ef; padding: 14px 16px; border-radius: 10px;
+    overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6;
+  }
+  .meta { color: var(--ink-3); font-size: 13px; margin-bottom: 28px; }
+  .meta b { color: var(--ink-2); font-weight: 500; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; margin: 14px 0;
+  }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 14px 0; color: var(--ink-2); }
+  .callout.warn { border-color: var(--warn); background: var(--warn-soft); }
+  .callout.danger { border-color: var(--danger); background: var(--danger-soft); }
+  .callout.ok { border-color: var(--ok); background: var(--ok-soft); }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-3); margin-right: 6px; }
+  .tag.rec { border-color: #b7cdfb; background: var(--accent-soft); color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink-3); font-weight: 500; font-size: 12px; }
+  td { color: var(--ink-2); }
+  .flow { display: grid; gap: 8px; margin: 12px 0; }
+  .step { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; }
+  .step .n { width: 24px; height: 24px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; margin-top: 3px; }
+  .step .t { color: var(--ink-2); }
+  .step .t b { color: var(--ink); font-weight: 600; }
+  .sketch { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px; font-size: 13px; color: var(--ink-2); }
+  .sketch .bar { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 12px; }
+  .sketch .btn { background: var(--ink); color: #fff; border-radius: 7px; padding: 5px 12px; font-size: 12px; }
+  .sketch .btn.ghost { background: #fff; color: var(--ink-2); border: 1px solid var(--line); }
+  .sketch .row { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px dashed var(--line); }
+  .sketch .row:last-child { border-bottom: 0; }
+  .sketch .rail { display: flex; gap: 10px; font-size: 12px; color: var(--ink-3); margin-bottom: 12px; }
+  .sketch .rail b { color: var(--accent); }
+  .muted { color: var(--ink-3); font-size: 12.5px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 760px) { .grid, .two-col { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>修复复盘与项目错题本 · 设计草案</h1>
+  <p class="meta">
+    日期 <b>2026-11-29</b> · 状态 <b>待评审</b> · 影响包
+    <code>core</code> <code>agent</code> <code>knowledge</code> <code>db</code>
+    <code>worker</code> <code>shared</code> <code>desktop</code>
+  </p>
+
+  <h2>1. 目标</h2>
+  <p>
+    每次修复成功后，生成一份「复盘」草稿：把这次问题、被驳回的方案、失败尝试、最终方案、改动代码与自测结果沉淀成可编辑的 Markdown。
+    用户确认后，该复盘进入项目「错题本」；后续同项目的修复在规划阶段能按需读到这些历史经验。
+  </p>
+  <div class="callout">
+    <b>核心原则：事实由代码拼装，叙述由 Agent 撰写。</b>
+    复盘里的 issue、每版 plan 与驳回理由、diff、自测退出码都原样来自数据库；
+    第三个 Agent 只负责在固定段落里做归纳。这样总结不可能与前两个 Agent 的产出「不搭边」。
+  </div>
+
+  <h2>2. 已定的决策</h2>
+  <table>
+    <tr><th>决策点</th><th>结论</th></tr>
+    <tr><td>触发范围</td><td>只在 <code>COMPLETED</code> 生成；<code>FAILED</code> / <code>CANCELLED</code> 不生成</td></tr>
+    <tr><td>生成方式</td><td>项目开启自动总结 → 完成后自动入队；未开启或作业失败 → 用户在问题详情手动生成/重试</td></tr>
+    <tr><td>生效方式</td><td>生成 <code>draft</code>；用户确认后才变 <code>approved</code>，才参与规划注入</td></tr>
+    <tr><td>检索方式</td><td>索引注入 + 只读 <code>.md</code> 投影，Plan Agent 用 Read 按需查阅（不做向量）</td></tr>
+    <tr><td>注入阶段</td><td>仅 Plan；Execute prompt 不变</td></tr>
+    <tr><td>编辑与版本</td><td>直接改 <code>content_md</code>，没有版本历史，不做自动覆盖</td></tr>
+    <tr><td>入口</td><td>左侧导航新增一级模块「复盘」，按项目筛选、查看、编辑、启停、删除</td></tr>
+  </table>
+
+  <h2>3. 非目标</h2>
+  <ul>
+    <li>不做向量检索、embedding、sqlite-vec。</li>
+    <li>不为失败任务生成复盘；不为跨项目共享记忆。</li>
+    <li>不把复盘写进用户仓库，不提交、不参与 diff。</li>
+    <li>不在 Execute 阶段注入历史复盘。</li>
+    <li>不做复盘版本历史、对比、回滚。</li>
+    <li>不改任务状态机；复盘作业独立于任务租约。</li>
+  </ul>
+
+  <h2>4. 数据模型</h2>
+  <p>复用现有 <code>knowledge_documents</code>，新增作业表 <code>postmortem_jobs</code>。</p>
+  <table>
+    <tr><th>字段</th><th>用法</th></tr>
+    <tr><td><code>id</code></td><td><code>pm_&lt;taskId&gt;</code>，由任务 ID 派生，保证幂等</td></tr>
+    <tr><td><code>kind</code></td><td>固定 <code>postmortem</code></td></tr>
+    <tr><td><code>status</code></td><td><code>draft</code>（生成后）→ <code>approved</code>（用户确认）→ <code>archived</code>（停用）</td></tr>
+    <tr><td><code>content_md</code></td><td>完整复盘 Markdown，用户可整篇编辑</td></tr>
+    <tr><td><code>summary</code></td><td>一句话结论，用于错题本索引与列表</td></tr>
+    <tr><td><code>tags</code></td><td>JSON 数组：本次改动文件路径，由代码从 diff stat 解析，不接受 Agent 输入</td></tr>
+    <tr><td><code>root_cause_confidence</code></td><td>baseline 退出码非 0 且 after 为 0 → <code>verified</code>，否则 <code>suspected</code></td></tr>
+  </table>
+  <p>迁移 <code>0012_postmortem.sql</code>：</p>
+  <pre>ALTER TABLE projects ADD COLUMN auto_summary INTEGER NOT NULL DEFAULT 0;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_kb_task_postmortem
+  ON knowledge_documents(task_id)
+  WHERE task_id IS NOT NULL AND kind = 'postmortem';
+
+CREATE TABLE IF NOT EXISTS postmortem_jobs (
+  id          TEXT PRIMARY KEY,             -- pm_job_&lt;taskId&gt;
+  task_id     TEXT NOT NULL UNIQUE REFERENCES agent_tasks(id) ON DELETE CASCADE,
+  state       TEXT NOT NULL DEFAULT 'pending', -- pending | running | done | failed
+  attempts    INTEGER NOT NULL DEFAULT 0,
+  error       TEXT,
+  lease_until INTEGER,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pm_jobs_state
+  ON postmortem_jobs(state, created_at);</pre>
+  <p class="muted">
+    <code>auto_summary</code> 是项目级开关，默认关闭，与 <code>auto_fix</code> 同级；不新增全局设置。
+  </p>
+
+  <h2>5. 流程一：生成复盘</h2>
+  <h3>5.1 统一走作业队列</h3>
+  <p>
+    自动与手动共用同一条执行路径，避免两套逻辑。任务完成后不再同步等待 5 分钟，
+    复盘在后台作业里生成，界面通过事件刷新。
+  </p>
+  <div class="flow">
+    <div class="step"><div class="n">1</div><div class="t"><b>任务进入 COMPLETED</b>（现有状态迁移完成后）。若项目 <code>auto_summary</code> 开启，插入 <code>postmortem_jobs</code>（<code>pending</code>，幂等）。</div></div>
+    <div class="step"><div class="n">2</div><div class="t"><b>工作线程每 5 秒</b>取一条 <code>pending</code> 或租约过期的 <code>running</code> 作业，CAS 置为 <code>running</code> 并设 <code>lease_until = now + 10 分钟</code>。全局同时只跑 1 条。</div></div>
+    <div class="step"><div class="n">3</div><div class="t"><b>拼事实包</b>：issue、全部 plan 版本与审批状态、attempts、patch/stat、baseline/verify 退出码。</div></div>
+    <div class="step"><div class="n">4</div><div class="t"><b>调用第三个 Agent</b>（只读），输出结构化 JSON 分析段。</div></div>
+    <div class="step"><div class="n">5</div><div class="t"><b>确定性渲染</b> Markdown，写入 <code>knowledge_documents</code>，状态 <code>draft</code>；作业置 <code>done</code>，发 <code>postmortem_changed</code> 事件。</div></div>
+  </div>
+  <div class="callout ok">
+    <b>顺序保证「仅成功任务有复盘」。</b>
+    作业只会为 <code>COMPLETED</code> 任务创建；运行前再校验一次任务状态与文档不存在。
+    任务不是 COMPLETED（理论不会发生）或文档已存在时，作业直接置 <code>done</code>，不写库。
+  </div>
+
+  <h3>5.2 手动生成与重试</h3>
+  <table>
+    <tr><th>条件</th><th>问题详情按钮</th></tr>
+    <tr><td>任务 COMPLETED，无文档，无作业</td><td>「生成复盘」→ <code>knowledge.generate</code> 入队</td></tr>
+    <tr><td>作业 pending / running</td><td>「生成中」禁用，显示进度</td></tr>
+    <tr><td>作业 failed</td><td>「重新生成」→ 重置为 pending，保留 attempts 计数</td></tr>
+    <tr><td>已有文档</td><td>「查看复盘」跳到复盘详情</td></tr>
+    <tr><td>任务非 COMPLETED</td><td>不显示生成入口</td></tr>
+  </table>
+  <p class="muted">
+    手动入口默认对关闭 <code>auto_summary</code> 的项目开放；项目开启自动但作业失败时同样可重试。
+    作业入队幂等：已有 pending/running/done 时不重复插入。
+  </p>
+
+  <h3>5.3 事实包（代码拼装，原样进 md）</h3>
+  <table>
+    <tr><th>来源</th><th>内容</th><th>上限</th></tr>
+    <tr><td><code>issues</code></td><td>标题、描述、压缩后的堆栈</td><td>堆栈沿用 <code>formatStackForPrompt</code></td></tr>
+    <tr><td><code>approvals</code></td><td>每一版 plan 的 <code>payload</code>、<code>status</code>、<code>comment</code>、时间</td><td>最近 10 版；每版用现有 <code>compactPlan</code> 压缩</td></tr>
+    <tr><td><code>agent_tasks</code></td><td><code>attempt / maxAttempts</code></td><td>—</td></tr>
+    <tr><td><code>task_step_runs</code></td><td>每次 VERIFY_TESTS 的 exitCode、失败输出；baseline 结果</td><td>最近 2 次失败，每次输出 8k 字符</td></tr>
+    <tr><td><code>COLLECT_DIFF</code></td><td>完整 patch 与 stat</td><td>patch 40k 字符，超出截断并标注</td></tr>
+    <tr><td><code>agent_tasks.plan_json</code></td><td>最终批准的 plan</td><td>完整</td></tr>
+  </table>
+  <p class="muted">
+    为此给 <code>StepStore</code> 增加 <code>listDone(taskId, step)</code>；现有 <code>getLatestDone</code> 不足以取多轮失败。
+  </p>
+
+  <h3>5.4 第三个 Agent</h3>
+  <p>
+    新 phase：<code>"summary"</code>。权限等同 Plan：工具只有 Read / Grep / Glob，
+    <code>permissionMode: dontAsk</code>，同一套 path guard；不启用 Bash。
+    <code>maxTurns 8</code>、<code>maxBudgetUsd 0.5</code>、<code>timeoutMs 5 分钟</code>。
+  </p>
+  <pre>{
+  "title": "string",                 // 必填
+  "summary": "string",               // 必填，一句话结论，≤ 120 字
+  "rootCause": "string",             // 必填
+  "finalSolution": "string",         // 必填
+  "lessons": ["string"],             // 必填，可复用经验，1-4 条
+  "wrongApproaches": [               // 可选
+    { "version": 1, "approach": "string", "whyRejected": "string" }
+  ],
+  "codeChanges": [                   // 可选
+    { "path": "string", "change": "string", "reason": "string" }
+  ],
+  "verification": "string"           // 可选
+}</pre>
+  <p>校验规则：</p>
+  <ul>
+    <li>5 个必填字段缺失或类型错误 → 整份输出作废，作业 <code>failed</code>，不落库。</li>
+    <li>可选字段缺失 → 渲染时整段省略，不写占位。</li>
+    <li><code>wrongApproaches</code> 只能来自驳回记录，版本号必须与事实包一致。</li>
+    <li><code>codeChanges.path</code> 只能来自 diff stat；出现未知路径时丢弃该条，其余保留。</li>
+    <li>事实包没有的内容不得编造；不确定就写「未验证」。</li>
+    <li><code>tags</code> 不由 Agent 决定，落库时从 diff stat 解析。</li>
+  </ul>
+
+  <h3>5.5 Markdown 渲染</h3>
+  <p>固定结构，事实段与叙述段分开，便于用户直接编辑：</p>
+  <pre># 修复复盘：&lt;issue title&gt;
+&gt; 来源 issue · 任务 &lt;taskId 前 8 位&gt; · 生成时间
+
+## 问题
+（issue 描述，原样）
+
+## 根因
+（Agent rootCause）+ 置信度
+
+## 错误方案与失败尝试
+### 方案 v1（已驳回 · 2026-11-29 10:12）
+（compactPlan 原样）
+驳回理由：（审批评论原样）
+### 自测失败（attempt 1）
+（退出码与失败输出节选）
+
+## 最终方案
+（最终 plan 的 summary / steps 原样）
+（Agent finalSolution）
+
+## 代码改动
+（diff stat 原样）
+（Agent codeChanges）
+&lt;details&gt; 完整 patch &lt;/details&gt;
+
+## 自测结果
+（baseline / after 退出码；失败时附输出节选）
+
+## 可复用经验
+（Agent lessons）
+
+## 关联
+（issue 链接 · 任务 · 改动文件列表）</pre>
+  <p class="muted">
+    Agent 只写叙述段：根因、错误方案归纳、最终方案补充、自测说明、可复用经验。
+    其余段落由代码填充，Agent 输出里可选字段缺失时整段省略，不生成占位废话。
+  </p>
+
+  <h3>5.6 代码上下文与 worktree 回收</h3>
+  <p>
+    作业 cwd 优先用任务 worktree；worktree 已被合并回收时退回项目路径，并在 prompt 里注明
+    「当前工作区可能已不含本次改动，以事实包中的 diff 为准」。两者都不可用则作业 <code>failed</code>。
+    任务被删除时作业随外键级联删除，运行器在保存前重新校验任务仍存在。
+  </p>
+
+  <h3>5.7 失败、重试与取消</h3>
+  <ul>
+    <li>Agent 超时、超预算、输出不合 schema、写库失败：作业 <code>failed</code>，记录 <code>error</code> 与 attempts；发事件刷新 UI。任务不受影响。</li>
+    <li>运行器崩溃：<code>running</code> 作业在 <code>lease_until</code> 过期后被下一轮接管；attempts 递增。</li>
+    <li>不做自动重试；由用户点「重新生成」或重新触发修复。</li>
+    <li>复盘作业没有独立的取消入口；任务取消发生在 COMPLETED 之前，不会产生作业。</li>
+  </ul>
+
+  <h2>6. 流程二：规划时注入</h2>
+  <h3>6.1 投影：DB → 只读 .md</h3>
+  <p>
+    <code>runPlan</code> 开始时，把该项目所有 <code>approved</code> 复盘物化到
+    <code>&lt;userData&gt;/memory/&lt;projectId&gt;/&lt;docId&gt;.md</code>。
+    内容是 <code>content_md</code> 原文；文件名稳定；用临时文件 + rename 原子写入；
+    不在本次集合里的旧文件删除。文件是只读投影，不是事实源。
+  </p>
+  <ul>
+    <li>物化由 worker 适配器实现（需要 fs），core 只依赖端口，不 import fs。</li>
+    <li>并发规划同一项目时写入内容相同，删除集合相同，属良性竞争。</li>
+    <li><code>draft</code> / <code>archived</code> 不物化、不进索引。</li>
+  </ul>
+
+  <h3>6.2 索引注入</h3>
+  <p>取最近更新（<code>updated_at DESC</code>）的 50 篇 approved 文档，注入 Plan prompt：</p>
+  <pre>## 项目错题本（历史复盘，只读）
+目录：/Users/.../memory/&lt;projectId&gt;
+
+- pm_ab12.md | 登录后刷新导致 401 循环 | 涉及：src/auth/session.ts, src/api/client.ts | JWT 刷新未加锁，并发刷新互相覆盖
+- pm_cd34.md | 导出 CSV 内存溢出 | 涉及：src/export/csv.ts | 流式写入替代一次性拼接
+...
+
+规则：
+1. 先判断哪些复盘与当前问题相关，相关时用 Read 打开对应文件，最多读 3 篇。
+2. 历史方案可能已过时，只能作为线索；根因与改法必须用当前代码证据重新验证。
+3. 不得照搬历史方案；与你从当前代码得出的结论冲突时，以当前代码为准。</pre>
+  <p>
+    索引为空时不注入这一段，Plan 的预算与行为保持现状。
+    有索引时 Plan 限额从 <code>maxTurns 16 / $0.75</code> 提升到
+    <code>maxTurns 20 / $1.0</code>，给按需读取留出空间。
+  </p>
+
+  <h3>6.3 只读目录的权限打通</h3>
+  <p>三处必须同时放行，否则 SDK 与自家 guard 会各自拒绝：</p>
+  <ol>
+    <li>SDK <code>Options.additionalDirectories</code> 加入内存目录。</li>
+    <li><code>settings.permissions.blockReadsExemptPaths</code> 加入同一绝对路径。</li>
+    <li><code>buildGuardHooks</code> 的 <code>assertInsideWorktree</code> 泛化为「允许根目录集合」，Plan 阶段把内存目录加入白名单；Execute 阶段仍只有工作区。</li>
+  </ol>
+  <div class="callout warn">
+    只放开读。Plan 阶段本来就没有 Write / Edit / Bash，<code>blockWritesOutsideWorkingDirectories</code> 保持不变；
+    内存目录不成为用户仓库的一部分，也不出现在 diff 中。
+  </div>
+
+  <h3>6.4 Execute 不变</h3>
+  <p>Execute prompt 仍只有已批准的 plan；历史复盘的影响已经体现在 plan 里，避免两套指令冲突。</p>
+
+  <h2>7. 更新策略</h2>
+  <ul>
+    <li><b>一次任务一份复盘</b>，不覆盖历史；同一 issue 再次修复会产生新任务与新文档。</li>
+    <li><b>用户编辑即最终版</b>，直接写 <code>content_md</code>，无版本、无草稿对比。</li>
+    <li><b>草稿确认后才生效</b>；确认是显式动作，之后才物化进错题本。</li>
+    <li><b>停用不删除</b>：<code>archived</code> 文档保留在 UI 中，但不再注入；删除是硬删除。</li>
+    <li><b>关闭自动总结</b>只停止自动入队；已有 approved 文档继续可用，可逐条停用。</li>
+    <li><b>不自动覆盖</b>；重新生成只针对没有文档的任务（作业失败重试）。已有文档的修改只能由用户完成。</li>
+  </ul>
+
+  <h2>8. UI</h2>
+  <div class="sketch" style="margin-bottom:16px">
+    <div class="rail"><span>问题</span><span>项目</span><b>复盘</b><span>设置</span></div>
+    <div class="bar"><b>复盘</b><span class="btn ghost">项目：全部 ▾</span></div>
+    <div class="row"><span>登录后刷新导致 401 循环</span><span class="tag">已启用</span><span>acme-web</span></div>
+    <div class="row"><span>导出 CSV 内存溢出</span><span class="tag">草稿</span><span>acme-web</span></div>
+    <div class="row"><span>旧版支付回调签名错误</span><span class="tag">已停用</span><span>acme-api</span></div>
+    <div class="muted" style="margin-top:10px">点击行进入详情；顶部按项目筛选，可切换全部/草稿/已启用/已停用</div>
+  </div>
+  <div class="two-col">
+    <div class="sketch">
+      <div class="bar"><b>复盘详情</b><span class="btn ghost">编辑</span></div>
+      <div class="muted">草稿 · 根因已验证 · 2026-11-29</div>
+      <div style="margin:8px 0 12px">
+        登录后刷新导致 401 循环<br />
+        <span class="muted">JWT 刷新未加锁，并发刷新互相覆盖。</span>
+      </div>
+      <div class="row"><span>来源</span><span>登录失败率突增 · acme-web</span></div>
+      <div class="row"><span>改动文件</span><span>4 个</span></div>
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <span class="btn">确认启用</span><span class="btn ghost">删除</span>
+      </div>
+    </div>
+    <div class="sketch">
+      <div class="bar"><b>问题详情 · 完成步骤</b><span class="muted">任务已完成</span></div>
+      <div class="muted" style="margin-bottom:8px">修复复盘</div>
+      <div class="row"><span>状态</span><span>生成中…</span></div>
+      <div class="row"><span>上次失败</span><span>CLI 超时</span></div>
+      <div style="display:flex; gap:8px; margin-top:12px">
+        <span class="btn">重新生成</span><span class="btn ghost">查看任务</span>
+      </div>
+    </div>
+  </div>
+  <ul>
+    <li><b>左侧 rail</b>：问题 / 项目 / 复盘 / 设置。复盘为一级模块，不再是项目页内的页签。</li>
+    <li><b>复盘页</b>：顶部项目下拉（默认第一个项目，含「全部项目」）+ 状态筛选；表格列出标题、项目、状态、来源 issue、更新时间。</li>
+    <li><b>复盘详情</b>：单导航栈内页，渲染 Markdown；右上「编辑」进入标题/摘要/正文编辑，保存立即生效；底部「确认启用 / 停用 / 删除」。</li>
+    <li><b>问题详情</b>：完成步骤只显示本次任务的复盘摘要与生成状态；按 5.2 的规则显示生成/重试/查看入口。</li>
+    <li><b>项目编辑弹窗</b>：新增开关「自动生成复盘」（<code>auto_summary</code>），默认关闭。</li>
+    <li>草稿/停用不显示在错题本索引中；状态沿用现有 badge 样式，不新增色彩。</li>
+  </ul>
+
+  <h2>9. IPC 契约</h2>
+  <table>
+    <tr><th>通道</th><th>入参</th><th>返回</th></tr>
+    <tr><td><code>knowledge.list</code></td><td><code>{ projectId?, status? }</code></td><td>文档摘要列表（含项目名，不含正文）</td></tr>
+    <tr><td><code>knowledge.get</code></td><td><code>{ id }</code></td><td>完整文档</td></tr>
+    <tr><td><code>knowledge.forTask</code></td><td><code>{ taskId }</code></td><td><code>{ doc: Doc | null, job: { state, attempts, error } | null }</code></td></tr>
+    <tr><td><code>knowledge.generate</code></td><td><code>{ taskId }</code></td><td><code>{ queued: boolean }</code>；仅 COMPLETED 且无文档时可入队</td></tr>
+    <tr><td><code>knowledge.update</code></td><td><code>{ id, title?, summary?, contentMd? }</code></td><td><code>ok</code></td></tr>
+    <tr><td><code>knowledge.setStatus</code></td><td><code>{ id, status }</code></td><td><code>ok</code></td></tr>
+    <tr><td><code>knowledge.delete</code></td><td><code>{ id }</code></td><td><code>ok</code></td></tr>
+    <tr><td><code>projects.update</code></td><td>新增 <code>autoSummary?: boolean</code></td><td>现有返回</td></tr>
+  </table>
+  <p>
+    新事件 <code>{ type: "postmortem_changed", taskId, issueId, projectId, state }</code>，
+    由 worker 作业状态变化时发出；renderer 失效 <code>["knowledge"]</code> 相关查询与任务详情。
+  </p>
+  <p>
+    三处同步：<code>shared/src/ipc.ts</code> schema、<code>apps/worker/src/bootstrap.ts</code> handler、
+    renderer 的 <code>call&lt;T&gt;</code> 与 <code>lib/types.ts</code>。
+  </p>
+
+  <h2>10. 代码落点</h2>
+  <table>
+    <tr><th>包 / 文件</th><th>改动</th></tr>
+    <tr><td><code>packages/db/src/migrations/0012_postmortem.sql</code></td><td><code>auto_summary</code>、唯一索引、<code>postmortem_jobs</code></td></tr>
+    <tr><td><code>packages/db/src/repositories/</code></td><td>projects 补 <code>auto_summary</code>；新增 <code>PostmortemJobRepo</code></td></tr>
+    <tr><td><code>packages/knowledge/src/postmortem.ts</code></td><td>事实包类型、Agent 输出 schema、<code>renderPostmortemMd</code>；旧 <code>buildPostmortem</code> 保留或删除</td></tr>
+    <tr><td><code>packages/knowledge/src/store.ts</code></td><td>补 <code>get</code> / <code>list</code> / <code>listApproved</code> / <code>forTask</code> / <code>delete</code> / 扩展 update</td></tr>
+    <tr><td><code>packages/core/src/ports.ts</code></td><td><code>PostmortemPort</code>、<code>StepStore.listDone</code>、<code>TaskManagerDeps.postmortems</code> / <code>memoryFiles</code></td></tr>
+    <tr><td><code>packages/core/src/task-manager.ts</code></td><td>完成后自动入队；规划前物化并注入索引</td></tr>
+    <tr><td><code>apps/worker/src/postmortems.ts</code></td><td>作业运行器、事实包装配、物化适配器</td></tr>
+    <tr><td><code>packages/agent/src/policies.ts</code></td><td>summary 策略；Plan 支持只读目录与豁免路径</td></tr>
+    <tr><td><code>packages/agent/src/guards/path.ts</code>、<code>hook.ts</code></td><td>路径守卫支持允许多个根目录</td></tr>
+    <tr><td><code>apps/worker/src/bootstrap.ts</code></td><td>装配 KnowledgeStore / 作业仓库 / 新 RPC / 5 秒作业轮询 / 事件</td></tr>
+    <tr><td><code>packages/shared/src/ipc.ts</code></td><td>新通道与事件 schema</td></tr>
+    <tr><td><code>apps/desktop/src/renderer/app/navigation.ts</code>、<code>App.tsx</code></td><td>rail 增加「复盘」，新增路由</td></tr>
+    <tr><td><code>apps/desktop/src/renderer/features/postmortems/</code></td><td>列表、详情、编辑、启停、删除</td></tr>
+    <tr><td><code>apps/desktop/src/renderer/features/issues/</code></td><td>完成步骤的复盘卡片与生成入口</td></tr>
+  </table>
+
+  <h2>11. 成本、超时与安全</h2>
+  <table>
+    <tr><th>项</th><th>值</th></tr>
+    <tr><td>复盘 Agent</td><td><code>maxTurns 8</code> / <code>$0.5</code> / 5 分钟；只读工具面</td></tr>
+    <tr><td>作业租约</td><td>10 分钟；全局并发 1 条；与任务 tick 分离，不阻塞任务推进</td></tr>
+    <tr><td>Plan 预算</td><td>有索引时 20 turns / <code>$1.0</code>；无索引维持 16 / <code>$0.75</code></td></tr>
+    <tr><td>成本归属</td><td>复盘 Agent 的 <code>costUsd</code> 计入对应任务（允许任务已完成后累加）</td></tr>
+    <tr><td>索引规模</td><td>每项目最近 50 篇 approved；正文不进 prompt，只进文件名与一行摘要</td></tr>
+    <tr><td>安全边界</td><td>内存目录只读；Plan 无写工具；Execute 白名单仍只有工作区；凭据路径继续被拦截</td></tr>
+  </table>
+
+  <h2>12. 测试</h2>
+  <ul>
+    <li><code>packages/knowledge/test/postmortem.test.ts</code>：事实包 → md 的结构、驳回版本与失败尝试不丢失、patch 截断、Agent 可选字段缺失时省略段落。</li>
+    <li><code>packages/knowledge/test/store.test.ts</code>：唯一索引幂等、状态流转、列表过滤、删除。</li>
+    <li><code>packages/db/test/postmortem-jobs.test.ts</code>：入队幂等、CAS 抢占、租约过期接管、级联删除。</li>
+    <li><code>apps/worker/test/postmortems.test.ts</code>：仅 COMPLETED 生成、已有文档跳过、失败置 failed、worktree 回收时回退项目路径。</li>
+    <li><code>packages/core/test/task-manager.test.ts</code>：完成后自动入队；关闭自动时不入队；规划 prompt 含索引且不含 draft。</li>
+    <li><code>packages/agent/test/policies.test.ts</code>：summary 只读工具面；Plan 豁免路径进入 SDK 设置。</li>
+    <li><code>packages/agent/test/guards.test.ts</code>：内存目录放行、其他外部路径仍拒绝；Execute 不放行。</li>
+    <li>worker 物化适配器：写入、原子替换、清理陈旧文件。</li>
+    <li>renderer：复盘列表/详情/编辑、完成步骤的生成与重试状态（jsdom 测试需文件头注释）。</li>
+  </ul>
+
+  <h2>13. 风险与取舍</h2>
+  <table>
+    <tr><th>风险</th><th>处理</th></tr>
+    <tr><td>草稿需要人工确认，沉淀价值延迟</td><td>已接受；「复盘」模块与问题详情都会提示草稿存在。</td></tr>
+    <tr><td>后台作业依赖 worktree 已被回收</td><td>回退项目路径并在 prompt 注明；事实包仍是完整来源，不影响复盘内容主体。</td></tr>
+    <tr><td>Plan Agent 忽略索引</td><td>prompt 用「先判断相关性，再规划」的硬顺序；索引很短，成本低。效果用真实项目观察后再调。</td></tr>
+    <tr><td>历史复盘带偏根因</td><td>强制「以当前代码为准」；只读 3 篇；历史方案只能作线索。</td></tr>
+    <tr><td>复盘 Agent 幻觉</td><td>事实段代码填充；输出 schema 校验；未知路径丢弃或整份作废。</td></tr>
+    <tr><td>索引随项目增长</td><td>限 50 篇、只放摘要；停用即移出。后续可加「归档阈值」。</td></tr>
+    <tr><td>作业延迟或失败</td><td>不阻塞任务；UI 显示状态与错误，用户可重试。</td></tr>
+  </table>
+
+  <h2>14. 留给实现者</h2>
+  <ul>
+    <li>复盘详情页的 Markdown 渲染方式（是否复用现有组件）与编辑态布局。</li>
+    <li><code>compactPlan</code> 是否从 task-manager 抽到 shared/core 供复盘复用。</li>
+    <li>物化目录并发写入的具体锁策略（当前判断为无需锁）。</li>
+    <li>作业轮询与任务 tick 的时序细节、测试桩中 Agent 返回的 fixture。</li>
+  </ul>
+</main>
+</body>
+</html>
