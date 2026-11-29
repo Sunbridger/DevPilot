@@ -114,7 +114,9 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
     },
 
     remove: async (args: { id: string }) => {
-      const projectId = deps.store.get(args.id)?.projectId ?? null;
+      const doc = deps.store.get(args.id);
+      const projectId = doc?.projectId ?? null;
+      if (doc?.kind === "topic") deps.store.unmergeTopic(args.id, deps.now());
       const ok = deps.store.delete(args.id);
       if (ok && projectId) deps.refresh(projectId);
       return { ok };

@@ -62,6 +62,12 @@ describe("ipc contract", () => {
     ).toBe(true);
     expect(
       IpcRequestSchema.safeParse({
+        ch: "knowledge.consolidate",
+        args: { projectId: "p1" },
+      }).success,
+    ).toBe(true);
+    expect(
+      IpcRequestSchema.safeParse({
         ch: "knowledge.generate",
         args: { taskId: "t1" },
       }).success,

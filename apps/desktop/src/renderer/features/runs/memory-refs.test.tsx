@@ -24,6 +24,7 @@ const docs = [
     title: "登录 401",
     summary: "刷新未加锁",
     tags: ["src/auth.ts"],
+    kind: "topic" as const,
   },
 ];
 
@@ -47,6 +48,7 @@ describe("memory refs", () => {
     render(<MemoryRefsCard refs={docs} />);
 
     expect(screen.getByText("参考复盘")).toBeTruthy();
+    expect(screen.getByText("主题记忆")).toBeTruthy();
     expect(screen.getByText("登录 401")).toBeTruthy();
     expect(screen.getByText("刷新未加锁")).toBeTruthy();
     expect(screen.getByText(/快照/)).toBeTruthy();

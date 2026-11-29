@@ -52,7 +52,7 @@ describe("postmortem file preview", () => {
     renderPreview("draft");
 
     expect(
-      await screen.findByText(/memory\/p1\/pm_1\.md/),
+      await screen.findByText(/memory\/p1\/postmortems\/pm_1\.md/),
     ).toBeTruthy();
     expect(screen.getAllByText(/登录 401/).length).toBeGreaterThan(0);
     expect(screen.getByText(/src\/auth\.ts/)).toBeTruthy();

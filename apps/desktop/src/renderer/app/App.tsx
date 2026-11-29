@@ -106,6 +106,11 @@ function Shell() {
         void client.invalidateQueries({ queryKey: ["projects"] });
         return;
       }
+      if (event.type === "memory_compacted") {
+        void client.invalidateQueries({ queryKey: ["postmortems"] });
+        void client.invalidateQueries({ queryKey: ["postmortem"] });
+        return;
+      }
       if (event.type === "postmortem_changed") {
         void client.invalidateQueries({ queryKey: ["postmortems"] });
         void client.invalidateQueries({ queryKey: ["postmortem"] });

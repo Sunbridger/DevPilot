@@ -222,6 +222,7 @@ export function PostmortemDetailView({ id }: { id: string }) {
               summary={summary}
               tags={doc.tags}
               contentMd={withTitleHeading(title, contentMd)}
+              kind={doc.kind}
             />
             <div className="flex justify-end gap-2">
               <Button
@@ -259,6 +260,34 @@ export function PostmortemDetailView({ id }: { id: string }) {
             <DocSection title="正文" hint="Markdown">
               <Markdown>{bodyOfContent(doc.contentMd)}</Markdown>
             </DocSection>
+            {doc.kind === "topic" && doc.sources?.length ? (
+              <DocSection
+                title="来源复盘"
+                hint={`${doc.sources.length} 篇原始复盘`}
+              >
+                <ul className="flex flex-col gap-2">
+                  {doc.sources.map((source) => (
+                    <li key={source.id}>
+                      <button
+                        type="button"
+                        className="text-left text-label text-ink hover:text-accent"
+                        onClick={() =>
+                          navActions.navigate({
+                            kind: "postmortem",
+                            id: source.id,
+                          })
+                        }
+                      >
+                        {source.title}
+                      </button>
+                      <span className="ml-2 font-mono text-micro text-ink-3">
+                        {source.id}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </DocSection>
+            ) : null}
             <PostmortemFilePreview
               docId={doc.id}
               projectId={doc.projectId}
@@ -267,6 +296,7 @@ export function PostmortemDetailView({ id }: { id: string }) {
               summary={doc.summary ?? ""}
               tags={doc.tags}
               contentMd={doc.contentMd}
+              kind={doc.kind}
             />
           </div>
         )}

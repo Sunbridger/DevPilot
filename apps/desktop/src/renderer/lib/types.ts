@@ -190,12 +190,22 @@ export interface PostmortemSummary {
   taskId: string | null;
   rootCauseConfidence: "verified" | "suspected";
   tags: string[];
+  kind: "topic" | "postmortem";
+  sourceIds: string[];
+  pinned: boolean;
   createdAt: number;
   updatedAt: number;
 }
 
+export interface PostmortemSource {
+  id: string;
+  title: string;
+  status: string;
+}
+
 export interface PostmortemDoc extends PostmortemSummary {
   contentMd: string;
+  sources?: PostmortemSource[];
 }
 
 export interface PostmortemJobView {
@@ -312,6 +322,12 @@ export type WorkerEvent =
       issueId: string;
       projectId: string;
       state: string;
+    }
+  | {
+      type: "memory_compacted";
+      projectId: string;
+      state: "done" | "failed";
+      topics: number;
     };
 
 export interface SentryConfigView {

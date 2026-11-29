@@ -267,6 +267,11 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
   }),
 
   z.object({
+    ch: z.literal("knowledge.consolidate"),
+    args: z.object({ projectId: z.string().min(1) }),
+  }),
+
+  z.object({
     ch: z.literal("events.since"),
     args: z.object({
       taskId: z.string().min(1),
@@ -353,4 +358,10 @@ export type WorkerEvent =
       issueId: string;
       projectId: string;
       state: string;
+    }
+  | {
+      type: "memory_compacted";
+      projectId: string;
+      state: "done" | "failed";
+      topics: number;
     };

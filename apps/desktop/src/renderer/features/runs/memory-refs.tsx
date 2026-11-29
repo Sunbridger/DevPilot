@@ -8,6 +8,7 @@ export interface MemoryRefSnapshot {
   title: string;
   summary: string;
   tags: string[];
+  kind: "topic" | "postmortem";
 }
 
 function parseDoc(value: unknown): MemoryRefSnapshot | null {
@@ -27,6 +28,7 @@ function parseDoc(value: unknown): MemoryRefSnapshot | null {
     tags: Array.isArray(row.tags)
       ? row.tags.filter((tag): tag is string => typeof tag === "string")
       : [],
+    kind: row.kind === "topic" ? "topic" : "postmortem",
   };
 }
 
@@ -80,6 +82,9 @@ export function MemoryRefsCard({ refs }: { refs: MemoryRefSnapshot[] }) {
           {refs.map((ref) => (
             <div key={ref.fileName} className="px-4 py-3">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span className="rounded border border-line px-1 text-micro text-ink-3">
+                  {ref.kind === "topic" ? "主题记忆" : "复盘"}
+                </span>
                 <span className="text-label font-medium text-ink">
                   {ref.title}
                 </span>

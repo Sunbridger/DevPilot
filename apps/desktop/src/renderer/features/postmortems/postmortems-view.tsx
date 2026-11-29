@@ -41,6 +41,7 @@ export function PostmortemsView() {
   const [projectId, setProjectId] = useState("");
   const [status, setStatus] = useState<"all" | KnowledgeStatus>("all");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [consolidating, setConsolidating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PostmortemSummary | null>(
     null,
   );
@@ -82,6 +83,20 @@ export function PostmortemsView() {
     }
   }
 
+  async function consolidate() {
+    if (!projectId || consolidating) return;
+    setConsolidating(true);
+    try {
+      await call("knowledge.consolidate", { projectId });
+      await refresh();
+      toast.success("已开始整理项目记忆");
+    } catch (error) {
+      toast.error(humanError(error));
+    } finally {
+      setConsolidating(false);
+    }
+  }
+
   async function remove() {
     if (!deleteTarget || deleting) return;
     setDeleting(true);
@@ -104,7 +119,17 @@ export function PostmortemsView() {
         <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
           {rows.length}
         </span>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!projectId || consolidating}
+            onClick={() => void consolidate()}
+            title={projectId ? "把重复的原始复盘合并成主题记忆" : "先选择一个项目"}
+          >
+            {consolidating ? <Spinner /> : null}
+            整理项目记忆
+          </Button>
           <Dropdown
             ariaLabel="按项目筛选"
             value={projectId}
@@ -226,18 +251,28 @@ function PostmortemRow({
       onClick={() => navActions.navigate({ kind: "postmortem", id: row.id })}
     >
       <td className="min-w-0 py-2.5 pr-3">
-        <button
-          type="button"
-          className="block w-full truncate text-left font-medium text-ink hover:text-accent"
-          onClick={(event) => {
-            event.stopPropagation();
-            navActions.navigate({ kind: "postmortem", id: row.id });
-          }}
-        >
-          {row.title}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <span className="shrink-0 rounded border border-line px-1 text-micro text-ink-3">
+            {row.kind === "topic" ? "主题" : "复盘"}
+          </span>
+          <button
+            type="button"
+            className="block min-w-0 truncate text-left font-medium text-ink hover:text-accent"
+            onClick={(event) => {
+              event.stopPropagation();
+              navActions.navigate({ kind: "postmortem", id: row.id });
+            }}
+          >
+            {row.title}
+          </button>
+        </div>
         {row.summary ? (
-          <p className="truncate text-caption text-ink-3">{row.summary}</p>
+          <p className="truncate text-caption text-ink-3">
+            {row.summary}
+            {row.kind === "topic" && row.sourceIds.length > 0
+              ? ` · 来源 ${row.sourceIds.length} 篇`
+              : ""}
+          </p>
         ) : null}
       </td>
       <td className="py-2.5 pr-3 text-caption text-ink-2">

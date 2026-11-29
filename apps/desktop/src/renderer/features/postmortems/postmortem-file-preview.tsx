@@ -17,6 +17,7 @@ export function PostmortemFilePreview({
   summary,
   tags,
   contentMd,
+  kind = "postmortem",
 }: {
   docId: string;
   projectId: string | null;
@@ -25,13 +26,15 @@ export function PostmortemFilePreview({
   summary: string;
   tags: string[];
   contentMd: string;
+  kind?: "topic" | "postmortem";
 }) {
   const { data: appInfo } = useAppInfo();
   const project = projectId ?? "<projectId>";
   const root = appInfo
     ? `${parentDir(appInfo.dbPath)}/memory/${project}`
     : `<userData>/memory/${project}`;
-  const filePath = `${root}/${docId}.md`;
+  const subdir = kind === "topic" ? "topics" : "postmortems";
+  const filePath = `${root}/${subdir}/${docId}.md`;
   const indexLine = `- ${docId}.md | ${title || "（未填写标题）"} | 涉及：${
     tags.slice(0, 3).join("、") || "（未记录）"
   } | ${summary || "（未填写摘要）"}`;
