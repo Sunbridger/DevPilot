@@ -22,7 +22,8 @@ describe("plan approval gate", () => {
 
   it("blocks low confidence and points to the discussion", () => {
     const gate = planGate({ ...base, rootCause: { ...base.rootCause, confidence: "low" } });
-    expect(gate.disabled).toBe(true);
+    expect(gate.disabled).toBe(false);
+    expect(gate.advisory).toBe(true);
     expect(gate.guidance).toContain("方案讨论");
   });
 
@@ -33,7 +34,8 @@ describe("plan approval gate", () => {
         { statement: "only web", ifWrong: "mobile breaks", impact: "high" },
       ],
     });
-    expect(gate.disabled).toBe(true);
+    expect(gate.disabled).toBe(false);
+    expect(gate.advisory).toBe(true);
     expect(gate.reason).toContain("only web");
   });
 

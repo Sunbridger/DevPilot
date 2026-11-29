@@ -268,7 +268,7 @@ export function IssueDetailView({
                 size="sm"
                 disabled={approving || approvalGate.disabled}
                 title={
-                  approvalGate.disabled
+                  approvalGate.reason
                     ? `${approvalGate.reason} ${approvalGate.guidance}`
                     : planDraft.trim()
                       ? "批准方案，讨论区输入的内容会一并保存为审批备注"

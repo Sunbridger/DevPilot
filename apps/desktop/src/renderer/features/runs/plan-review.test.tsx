@@ -40,7 +40,7 @@ describe("plan details", () => {
 
   it("explains why approval is disabled", () => {
     render(<PlanGateNotice plan={plan} />);
-    expect(screen.getByText("自动修复已暂停")).toBeTruthy();
+    expect(screen.getByText("无法继续执行")).toBeTruthy();
     expect(screen.getByText(/重新修复/)).toBeTruthy();
   });
 

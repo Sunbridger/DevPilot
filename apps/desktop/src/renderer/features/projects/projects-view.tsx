@@ -770,10 +770,15 @@ export function ProjectPanel({
         <div className="flex flex-col gap-3">
           <PermissionRow
             title="执行前需要人工审批"
-            description="关闭后方案自动批准；置信度不足仍会转人工"
+            description="关闭后方案自动批准；置信度不足或高影响假设仍会转人工"
             checked={autoFixRequireApproval}
             onCheckedChange={setAutoFixRequireApproval}
           />
+          {autoFixRequireApproval ? (
+            <p className="text-micro text-ink-3">
+              人工审批开启：置信度与假设只做展示，不参与自动批准。
+            </p>
+          ) : null}
           <div className="grid grid-cols-2 gap-3">
             {!autoFixRequireApproval ? (
               <Field label="最低置信度" hint="低于该值转人工">
