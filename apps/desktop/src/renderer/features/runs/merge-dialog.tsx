@@ -41,11 +41,14 @@ export function MergeAction({ task }: { task: TaskDetail }) {
 
   if (task.mergedAt) {
     return (
-      <div className="flex items-center gap-3 px-4 py-3">
-        <GitMerge className="size-4 shrink-0 text-success" />
+      <div className="flex items-start gap-3 px-4 py-4">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-success-soft">
+          <GitMerge className="size-4 text-success" />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="text-label font-medium text-ink">已合并到分支</p>
-          <p className="truncate text-caption text-ink-3">
+          <p className="text-micro text-ink-3">代码合并</p>
+          <p className="mt-1 text-label font-medium text-ink">已合并到分支</p>
+          <p className="mt-0.5 truncate text-caption text-ink-3">
             <span className="font-mono">
               {task.mergedBranch} @{task.mergeCommit?.slice(0, 8)}
             </span>
@@ -57,11 +60,14 @@ export function MergeAction({ task }: { task: TaskDetail }) {
 
   return (
     <>
-      <div className="flex items-center gap-3 px-4 py-3">
-        <GitMerge className="size-4 shrink-0 text-ink-3" />
+      <div className="flex items-start gap-3 px-4 py-4">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-selected">
+          <GitMerge className="size-4 text-ink-3" />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="text-label font-medium text-ink">合并到分支</p>
-          <p className="text-caption text-ink-3">
+          <p className="text-micro text-ink-3">代码合并</p>
+          <p className="mt-1 text-label font-medium text-ink">合并到分支</p>
+          <p className="mt-0.5 text-caption text-ink-3">
             把任务分支合并到本地分支，不会 push
           </p>
         </div>

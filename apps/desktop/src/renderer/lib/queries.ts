@@ -168,6 +168,7 @@ export function usePostmortems(
         status: status ?? undefined,
       }),
     placeholderData: (previous) => previous,
+    refetchOnMount: "always",
   });
 }
 

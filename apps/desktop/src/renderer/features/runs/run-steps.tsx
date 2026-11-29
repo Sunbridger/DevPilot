@@ -299,9 +299,16 @@ function DoneStep({
       <div className="flex flex-col gap-4">
         <Card className="overflow-hidden">
           <div className="flex items-center gap-3 border-b border-line-soft px-4 py-3">
-            <CheckCircle2 className="size-4 shrink-0 text-success" />
-            <span className="text-label font-medium text-ink">修复完成</span>
-            <span className="text-caption text-ink-3">自测通过</span>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-success-soft">
+              <CheckCircle2 className="size-4 text-success" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-label font-semibold text-ink">修复完成</p>
+              <p className="mt-0.5 text-caption text-ink-3">
+                自测通过，改动与测试结果见下方
+              </p>
+            </div>
+            <span className="text-caption text-ink-3">任务 #{task.id.slice(0, 8)}</span>
           </div>
           <div className="divide-y divide-line-soft">
             <PostmortemCard taskId={task.id} />
