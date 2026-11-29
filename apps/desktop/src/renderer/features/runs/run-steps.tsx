@@ -384,8 +384,8 @@ function StepLogs({ events }: { events: TaskEvent[] }) {
     <>
       <section className="overflow-hidden rounded-control border border-line-soft">
         <div className="flex items-center gap-2 px-4 py-2.5">
-          <Terminal className="size-3.5 shrink-0 text-ink-3" />
-          <span className="text-caption font-medium text-ink-2">执行日志</span>
+          <Terminal className="size-4 shrink-0 text-ink-3" />
+          <span className="text-label font-semibold text-ink">执行日志</span>
           <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
             {visible.length} 条
           </span>

@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   ChevronDown,
   ChevronUp,
+  FileText,
+  MessageSquare,
   SendHorizontal,
 } from "lucide-react";
 import type { FixPlan, TaskDetail } from "../../lib/types.ts";
@@ -93,6 +95,7 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
   return (
     <section className="overflow-hidden rounded-card border border-line bg-surface">
       <header className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-2.5">
+        <FileText className="size-4 shrink-0 text-ink-3" />
         <span className="text-label font-semibold text-ink">修复方案</span>
         <Badge tone={confidence.tone}>{confidence.label}</Badge>
         <span className="ml-auto font-mono text-caption text-ink-3 tabular">
@@ -318,6 +321,7 @@ export function PlanDiscussion({
   return (
     <section className="overflow-hidden rounded-card border border-line bg-surface">
       <header className="flex items-center gap-2 border-b border-line-soft px-4 py-2.5">
+        <MessageSquare className="size-4 shrink-0 text-ink-3" />
         <span className="text-label font-semibold text-ink">方案讨论</span>
         {history.length > 0 ? (
           <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
