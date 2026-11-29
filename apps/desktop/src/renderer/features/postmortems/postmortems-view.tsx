@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Trash2 } from "lucide-react";
+import { Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { navActions } from "../../app/navigation.ts";
 import { usePostmortems, useProjects } from "../../lib/queries.ts";
@@ -14,9 +14,11 @@ import { Dialog } from "../../components/ui/dialog.tsx";
 import { Dropdown } from "../../components/ui/dropdown.tsx";
 import type { DropdownOption } from "../../components/ui/dropdown.tsx";
 import { EmptyState } from "../../components/ui/empty.tsx";
+import { Input } from "../../components/ui/field.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
+import { ManualPostmortemDialog } from "./manual-postmortem-dialog.tsx";
 
 const STATUS_TABS: Array<{ key: "all" | KnowledgeStatus; label: string }> = [
   { key: "all", label: "全部" },
@@ -31,17 +33,19 @@ const STATUS_LABEL: Record<KnowledgeStatus, string> = {
   archived: "已停用",
 };
 
-const STATUS_CLASS: Record<KnowledgeStatus, string> = {
-  draft: "border-warning/25 bg-warning-soft text-warning",
-  approved: "border-success/25 bg-success-soft text-success",
-  archived: "border-line bg-canvas text-ink-3",
+const STATUS_DOT: Record<KnowledgeStatus, string> = {
+  draft: "bg-warning",
+  approved: "bg-success",
+  archived: "bg-ink-3",
 };
 
 export function PostmortemsView() {
   const [projectId, setProjectId] = useState("");
   const [status, setStatus] = useState<"all" | KnowledgeStatus>("all");
+  const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [consolidating, setConsolidating] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<PostmortemSummary | null>(
     null,
   );
@@ -53,6 +57,16 @@ export function PostmortemsView() {
     status === "all" ? null : status,
   );
   const rows = data ?? [];
+
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return rows;
+    return rows.filter(
+      (row) =>
+        row.title.toLowerCase().includes(query) ||
+        (row.summary ?? "").toLowerCase().includes(query),
+    );
+  }, [rows, search]);
 
   const projectOptions: DropdownOption[] = [
     { value: "", label: "全部项目" },
@@ -120,8 +134,17 @@ export function PostmortemsView() {
           {rows.length}
         </span>
         <div className="ml-auto flex items-center gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="搜索标题或摘要"
+              className="w-48 pl-8"
+            />
+          </div>
           <Button
-            variant="secondary"
+            variant="ghost"
             size="sm"
             disabled={!projectId || consolidating}
             onClick={() => void consolidate()}
@@ -137,61 +160,68 @@ export function PostmortemsView() {
             options={projectOptions}
             className="w-40"
           />
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => setCreating(true)}
+          >
+            <Plus className="size-3.5" />
+            新增复盘
+          </Button>
         </div>
       </header>
 
-      <div className="flex shrink-0 items-center gap-1 px-4 pb-3">
+      <div className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-3">
         {STATUS_TABS.map((tab) => (
           <button
             key={tab.key}
             type="button"
-            aria-pressed={status === tab.key}
             onClick={() => setStatus(tab.key)}
             className={cn(
-              "rounded-md px-2.5 py-1 text-caption transition-colors",
+              "relative flex h-10 shrink-0 items-center px-2 text-caption transition-colors",
               status === tab.key
-                ? "bg-accent-soft font-medium text-accent"
-                : "text-ink-3 hover:bg-surface-hover hover:text-ink",
+                ? "font-medium text-ink"
+                : "text-ink-3 hover:text-ink",
             )}
           >
             {tab.label}
+            {status === tab.key ? (
+              <span className="absolute bottom-0 left-2 right-2 h-0.5 rounded-full bg-accent" />
+            ) : null}
           </button>
         ))}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-6 [scrollbar-gutter:stable]">
+      <div className="min-h-0 flex-1 overflow-auto px-4 pb-6 [scrollbar-gutter:stable]">
         {isLoading ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
-            <Skeleton className="h-12 w-full" />
+          <div className="flex flex-col gap-1 py-2">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <Skeleton key={index} className="h-14 w-full" />
+            ))}
           </div>
-        ) : rows.length === 0 ? (
+        ) : filtered.length === 0 ? (
           <EmptyState
-            icon={<BookOpen className="size-6" />}
-            title="还没有复盘"
-            description="修复完成后会自动生成复盘草稿；确认启用后，后续规划会参考这些经验。"
+            title="没有匹配的复盘"
+            description="修复完成后会自动生成；也可以点右上角「新增复盘」手动记录。"
           />
         ) : (
-          <table className="w-full max-w-[1120px] table-fixed border-collapse text-label">
-            <colgroup>
-              <col />
-              <col className="w-[180px]" />
-              <col className="w-[100px]" />
-              <col className="w-[120px]" />
-              <col className="w-[120px]" />
-            </colgroup>
-            <thead>
-              <tr className="border-b border-line text-left text-caption text-ink-3">
-                <th className="py-2 pr-3 font-normal">标题</th>
-                <th className="py-2 pr-3 font-normal">项目</th>
-                <th className="py-2 pr-3 font-normal">状态</th>
-                <th className="py-2 pr-3 text-right font-normal">更新时间</th>
-                <th className="py-2 text-right font-normal">操作</th>
+          <table className="w-full border-separate border-spacing-0 text-left">
+            <thead className="sticky top-0 z-10 bg-canvas">
+              <tr className="text-micro text-ink-3">
+                <th className="h-9 w-24 border-b border-line font-normal">
+                  状态
+                </th>
+                <th className="h-9 border-b border-line font-normal">标题</th>
+                <th className="h-9 w-28 border-b border-line text-right font-normal">
+                  更新时间
+                </th>
+                <th className="h-9 w-28 border-b border-line text-right font-normal">
+                  操作
+                </th>
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {filtered.map((row) => (
                 <PostmortemRow
                   key={row.id}
                   row={row}
@@ -204,6 +234,13 @@ export function PostmortemsView() {
           </table>
         )}
       </div>
+
+      <ManualPostmortemDialog
+        open={creating}
+        onOpenChange={setCreating}
+        projects={projects ?? []}
+        defaultProjectId={projectId || projects?.[0]?.id || ""}
+      />
 
       <Dialog
         open={Boolean(deleteTarget)}
@@ -247,60 +284,60 @@ function PostmortemRow({
 }) {
   return (
     <tr
-      className="cursor-default border-b border-line-soft hover:bg-surface-hover"
+      tabIndex={0}
       onClick={() => navActions.navigate({ kind: "postmortem", id: row.id })}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          navActions.navigate({ kind: "postmortem", id: row.id });
+        }
+      }}
+      className="group cursor-pointer outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover"
     >
-      <td className="min-w-0 py-2.5 pr-3">
-        <div className="flex items-center gap-1.5">
-          <span className="shrink-0 rounded border border-line px-1 text-micro text-ink-3">
-            {row.kind === "topic" ? "主题" : "复盘"}
-          </span>
-          <button
-            type="button"
-            className="block min-w-0 truncate text-left font-medium text-ink hover:text-accent"
-            onClick={(event) => {
-              event.stopPropagation();
-              navActions.navigate({ kind: "postmortem", id: row.id });
-            }}
-          >
-            {row.title}
-          </button>
-        </div>
-        {row.summary ? (
-          <p className="truncate text-caption text-ink-3">
-            {row.summary}
-            {row.kind === "topic" && row.sourceIds.length > 0
-              ? ` · 来源 ${row.sourceIds.length} 篇`
-              : ""}
-          </p>
-        ) : null}
-      </td>
-      <td className="py-2.5 pr-3 text-caption text-ink-2">
-        <span className="block truncate">{row.projectName ?? "—"}</span>
-      </td>
-      <td className="py-2.5 pr-3">
-        <span
-          className={cn(
-            "inline-flex rounded-full border px-1.5 py-0.5 text-micro",
-            STATUS_CLASS[row.status],
-          )}
-        >
+      <td className="border-b border-line-soft py-3 text-caption text-ink-2">
+        <span className="inline-flex items-center gap-1.5">
+          <span
+            className={cn("size-2 rounded-full", STATUS_DOT[row.status])}
+          />
           {STATUS_LABEL[row.status]}
         </span>
       </td>
-      <td className="py-2.5 pr-3 text-right text-caption text-ink-3">
+      <td className="max-w-0 border-b border-line-soft py-3 pr-4">
+        <span className="block truncate text-body text-ink">{row.title}</span>
+        <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-ink-3">
+          <span className="shrink-0">
+            {row.projectName ?? "未绑定项目"}
+          </span>
+          {row.kind === "topic" ? (
+            <>
+              <span className="shrink-0 text-ink-faint">·</span>
+              <span className="shrink-0">
+                主题记忆 · 来源 {row.sourceIds.length} 篇
+              </span>
+            </>
+          ) : null}
+          {row.summary ? (
+            <>
+              <span className="shrink-0 text-ink-faint">·</span>
+              <span className="truncate">{row.summary}</span>
+            </>
+          ) : null}
+        </span>
+      </td>
+      <td className="border-b border-line-soft py-3 text-right text-caption text-ink-3 tabular">
         {timeAgo(row.updatedAt)}
       </td>
-      <td className="py-2.5">
+      <td
+        className="border-b border-line-soft py-3 pl-2"
+        onClick={(event) => event.stopPropagation()}
+      >
         <div className="flex items-center justify-end gap-1">
           <Button
             variant="ghost"
             size="xs"
             disabled={busy}
-            onClick={(event) => {
-              event.stopPropagation();
-              onToggle();
-            }}
+            onClick={onToggle}
           >
             {row.status === "approved" ? "停用" : "启用"}
           </Button>
@@ -308,10 +345,7 @@ function PostmortemRow({
             aria-label="删除复盘"
             title="删除复盘"
             disabled={busy}
-            onClick={(event) => {
-              event.stopPropagation();
-              onDelete();
-            }}
+            onClick={onDelete}
           >
             <Trash2 className="size-3.5" />
           </IconButton>

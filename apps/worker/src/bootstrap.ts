@@ -2082,6 +2082,8 @@ const server = createRpcServer(
       knowledgeRpc.setStatus(args as never),
     "knowledge.consolidate": async (args) =>
       knowledgeRpc.consolidate(args as never),
+    "knowledge.create": async (args) =>
+      knowledgeRpc.create(args as never),
     "knowledge.delete": async (args) => knowledgeRpc.remove(args as never),
     "tasks.workspace": async (args) => {
       const { taskId } = args as { taskId: string };

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { DbHandle, PostmortemJobRepo } from "@devpilot/db";
 import type { KnowledgeDocInput, KnowledgeStore } from "@devpilot/knowledge";
 
@@ -111,6 +112,36 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
     consolidate: async (args: { projectId: string }) => {
       deps.consolidate(args.projectId);
       return { queued: true };
+    },
+
+    create: async (args: {
+      projectId: string;
+      title: string;
+      summary: string;
+      contentMd: string;
+      status: "draft" | "approved";
+    }) => {
+      const project = deps.db.sqlite
+        .prepare("SELECT id FROM projects WHERE id = ?")
+        .get(args.projectId);
+      if (!project) throw new Error("PROJECT_NOT_FOUND");
+      const id = `pm_manual_${randomUUID()}`;
+      await deps.store.save(
+        {
+          id,
+          projectId: args.projectId,
+          title: args.title,
+          summary: args.summary,
+          contentMd: args.contentMd,
+          kind: "postmortem",
+          status: args.status,
+          tags: [],
+          rootCauseConfidence: "suspected",
+        },
+        deps.now(),
+      );
+      deps.refresh(args.projectId);
+      return { id };
     },
 
     remove: async (args: { id: string }) => {

@@ -183,6 +183,23 @@ describe("knowledge rpc", () => {
     expect(store.listMemory("p1").map((doc) => doc.id)).toEqual(["pm_1"]);
   });
 
+  it("creates a manual postmortem", async () => {
+    const { store, rpc } = setup();
+    const result = await rpc.create({
+      projectId: "p1",
+      title: "手动复盘",
+      summary: "摘要",
+      contentMd: "# 手动复盘",
+      status: "draft",
+    });
+    expect(result.id).toMatch(/^pm_manual_/);
+    expect(store.get(result.id)).toMatchObject({
+      kind: "postmortem",
+      status: "draft",
+      title: "手动复盘",
+    });
+  });
+
   it("returns doc and job state for a task", async () => {
     const { jobs, rpc } = setup();
     jobs.enqueue("t1", NOW);

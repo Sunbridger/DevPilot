@@ -113,8 +113,7 @@ describe("postmortems view", () => {
     renderView();
 
     expect(await screen.findByText("登录态主题")).toBeTruthy();
-    expect(screen.getByText("主题")).toBeTruthy();
-    expect(screen.getByText(/来源 2 篇/)).toBeTruthy();
+    expect(screen.getByText(/主题记忆 · 来源 2 篇/)).toBeTruthy();
   });
 
   it("toggles status from the list without opening the document", async () => {

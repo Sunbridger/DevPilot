@@ -272,6 +272,17 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
   }),
 
   z.object({
+    ch: z.literal("knowledge.create"),
+    args: z.object({
+      projectId: z.string().min(1),
+      title: z.string().trim().min(1).max(300),
+      summary: z.string().max(500).default(""),
+      contentMd: z.string().max(200_000),
+      status: z.enum(["draft", "approved"]).default("draft"),
+    }),
+  }),
+
+  z.object({
     ch: z.literal("events.since"),
     args: z.object({
       taskId: z.string().min(1),
