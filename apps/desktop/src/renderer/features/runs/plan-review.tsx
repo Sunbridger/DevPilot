@@ -88,7 +88,13 @@ export function PlanGateNotice({ plan }: { plan: FixPlan }) {
 
 export function PlanDetails({ plan }: { plan: FixPlan }) {
   const confidence = CONFIDENCE[plan.rootCause.confidence] ?? CONFIDENCE.low!;
+  const gate = planGate(plan);
   const [collapsed, setCollapsed] = useState(false);
+  const badge = gate.disabled
+    ? { label: "无法执行", tone: "danger" as const }
+    : gate.advisory
+      ? { label: "需要人工确认", tone: "warning" as const }
+      : { label: confidence.label, tone: confidence.tone };
 
   return (
     <section className="overflow-hidden rounded-card border border-line bg-surface">
@@ -103,14 +109,16 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
           <span className="text-label font-semibold text-ink">修复方案</span>
           <span
             className={
-              confidence.tone === "success"
-                ? "rounded-full border border-success/25 bg-success-soft px-1.5 text-micro text-success"
-                : confidence.tone === "warning"
-                  ? "rounded-full border border-warning/25 bg-warning-soft px-1.5 text-micro text-warning"
-                  : "rounded-full border border-line bg-surface-selected px-1.5 text-micro text-ink-3"
+              badge.tone === "danger"
+                ? "rounded-full border border-danger/25 bg-danger-soft px-1.5 text-micro text-danger"
+                : badge.tone === "success"
+                  ? "rounded-full border border-success/25 bg-success-soft px-1.5 text-micro text-success"
+                  : badge.tone === "warning"
+                    ? "rounded-full border border-warning/25 bg-warning-soft px-1.5 text-micro text-warning"
+                    : "rounded-full border border-line bg-surface-selected px-1.5 text-micro text-ink-3"
             }
           >
-            {confidence.label}
+            {badge.label}
           </span>
           <span className="ml-auto font-mono text-caption text-ink-3 tabular">
             {plan.files.length} 个拟改文件 · {plan.steps.length} 步

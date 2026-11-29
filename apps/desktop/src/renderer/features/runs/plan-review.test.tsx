@@ -39,6 +39,35 @@ describe("plan details", () => {
     expect(screen.getByText(/缺少期望行为/)).toBeTruthy();
   });
 
+  it("replaces confidence with human confirmation when the plan is gated", () => {
+    render(
+      <PlanDetails
+        plan={{
+          ...plan,
+          blocked: undefined,
+          rootCause: { ...plan.rootCause, confidence: "high" },
+        }}
+      />,
+    );
+    expect(screen.getByText("需要人工确认")).toBeTruthy();
+    expect(screen.queryByText("高置信度")).toBeNull();
+  });
+
+  it("shows confidence only when the plan has no advisory", () => {
+    render(
+      <PlanDetails
+        plan={{
+          ...plan,
+          blocked: undefined,
+          assumptions: undefined,
+          rootCause: { ...plan.rootCause, confidence: "high" },
+        }}
+      />,
+    );
+    expect(screen.getByText("高置信度")).toBeTruthy();
+    expect(screen.queryByText("需要人工确认")).toBeNull();
+  });
+
   it("explains why approval is disabled", () => {
     render(<PlanGateNotice plan={plan} />);
     expect(screen.getByText("无法继续执行")).toBeTruthy();
