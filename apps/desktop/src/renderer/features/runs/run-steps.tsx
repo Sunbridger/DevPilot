@@ -30,6 +30,7 @@ import {
 } from "./plan-review.tsx";
 import { MemoryRefsCard, memoryRefsFromEvents } from "./memory-refs.tsx";
 import { LogStream, agentLogEvents } from "./log-stream.tsx";
+import { PromptLogs } from "./prompt-logs.tsx";
 import { VerifyCard } from "./verify-card.tsx";
 import { DiffView } from "./diff-view.tsx";
 import { MergeAction } from "./merge-dialog.tsx";
@@ -155,6 +156,7 @@ export function RunSteps({
           draft={planDraft}
           onDraftChange={onPlanDraftChange}
         />
+        <PromptLogs events={eventsForStep(events, step)} />
         <StepLogs key={step} events={eventsForStep(events, step)} />
       </div>
     </Card>

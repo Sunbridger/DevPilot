@@ -341,12 +341,19 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       );
     }
     const memoryReads = new Set<string>();
+    const planInput = planPrompt(issue, feedback, previousPlan, memory);
+    await deps.logs.append(
+      task.id,
+      "prompt",
+      { phase: "plan", cwd: worktreePath, prompt: planInput },
+      deps.now(),
+    );
     const result = await deps.agent.runAgent(
       {
         taskId: task.id,
         phase: "plan",
         cwd: worktreePath,
-        prompt: planPrompt(issue, feedback, previousPlan, memory),
+        prompt: planInput,
         limits: {
           maxTurns: memory ? 20 : 16,
           maxBudgetUsd: memory ? 1 : 0.75,
@@ -657,12 +664,19 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
     await ensureBaseline(task, lease, worktreePath);
     if (await checkCancel(task, lease)) return;
 
+    const executeInput = executePrompt(task);
+    await deps.logs.append(
+      task.id,
+      "prompt",
+      { phase: "execute", cwd: worktreePath, prompt: executeInput },
+      deps.now(),
+    );
     const result = await deps.agent.runAgent(
       {
         taskId: task.id,
         phase: "execute",
         cwd: worktreePath,
-        prompt: executePrompt(task),
+        prompt: executeInput,
         limits: { maxTurns: 40, maxBudgetUsd: 2, timeoutMs: 30 * 60_000 },
         permissions,
         signal: controllers.get(task.id)?.signal,

@@ -200,12 +200,18 @@ export function createPostmortemRunner(deps: PostmortemRunnerDeps) {
         const worktreeMissing = useWorktree && !existsSync(worktreePath);
         const cwd = useWorktree && !worktreeMissing ? worktreePath : project.path;
 
+        const summaryPrompt = buildPostmortemPrompt(facts, { worktreeMissing });
+        await deps.log(task.id, "prompt", {
+          phase: "summary",
+          cwd,
+          prompt: summaryPrompt,
+        });
         const result = await deps.runAgent(
           {
             taskId: task.id,
             phase: "summary",
             cwd,
-            prompt: buildPostmortemPrompt(facts, { worktreeMissing }),
+            prompt: summaryPrompt,
             limits: { maxTurns: 8, maxBudgetUsd: 0.5, timeoutMs: 5 * 60_000 },
             outputSchema: PostmortemAnalysisSchema,
           },

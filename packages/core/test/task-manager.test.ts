@@ -625,6 +625,26 @@ describe("task manager", () => {
     expect(calls.runAgent.filter((call) => call.phase === "execute")).toHaveLength(1);
   });
 
+  it("records the prompts sent to the model", async () => {
+    const { tm, approvals, sqlite } = setup();
+    const taskId = await toPlanReview(tm);
+    const approval = await approvals.getPending(taskId);
+    await tm.approvePlan(taskId, approval!.id);
+    await tm.runOnce(taskId);
+
+    const rows = sqlite
+      .prepare(
+        "SELECT payload FROM task_logs WHERE task_id = ? AND kind = 'prompt' ORDER BY id ASC",
+      )
+      .all(taskId) as Array<{ payload: string }>;
+    const phases = rows.map(
+      (row) => (JSON.parse(row.payload) as { phase: string }).phase,
+    );
+    expect(phases).toEqual(["plan", "execute"]);
+    expect(JSON.parse(rows[0]!.payload).prompt).toContain("问题：boom");
+    expect(JSON.parse(rows[1]!.payload).prompt).toContain("修复计划");
+  });
+
   it("fails a blocked plan instead of entering review", async () => {
     const { tm, tasks, approvals, state, sqlite } = setup();
     state.agentStructured = {
