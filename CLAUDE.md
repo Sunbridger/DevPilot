@@ -62,6 +62,7 @@ Worker --event 行--> Main --devpilot:event--> Renderer（React Query 失效、�
 ## Agent 边界（改 `packages/agent/src/policies.ts` 前必读）
 
 - Plan 会话工具面只有 Read/Grep/Glob（无 Bash/Edit/Write，`permissionMode: dontAsk`）。
+- Plan 是自治的：不向用户提问；无法从代码确认的外部信息写 `assumptions`（`impact=high` 时自动任务不自动批准）；多个改法选最小可回滚并写 `alternatives`；缺少产品决策/复现时输出 `blocked`，任务直接 FAILED 并记 `PLAN_BLOCKED`，不进入审批。
 - Execute **不再启用 OS 沙箱**；权限来自项目配置：`allowBash`、`allowNetwork`，工具固定 Read/Edit/Write/Grep/Glob（允许 Bash 时再加 Bash）。
 - Plan 与 Execute 都使用 `settingSources: ["user","project","local"]`，等同于在该项目目录直接运行 Claude Code：加载 CLAUDE.md、项目/用户 hooks 与设置；嵌套模块的 CLAUDE.md 由 CLI 在访问对应目录时加载。
 - 文件工具仍有 path guard + 工作目录限制；git 只允许只读子命令；凭据路径（`~/.ssh` 等）由 PreToolUse 钩子拦截；关闭联网时用命令钩子尽力拦截常见联网命令（无沙箱后无 OS 级强制）。

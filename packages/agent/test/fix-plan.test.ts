@@ -46,6 +46,22 @@ describe("FixPlan schema", () => {
     ).toBe(false);
   });
 
+  it("accepts assumptions, alternatives and a blocked reason", () => {
+    expect(
+      validate({
+        ...validPlan,
+        assumptions: [
+          { statement: "only web calls it", ifWrong: "mobile breaks", impact: "high" },
+        ],
+        alternatives: [{ approach: "change caller", whyNot: "wider blast radius" }],
+        blocked: { reason: "missing expected behavior", needed: ["product decision"] },
+      }),
+    ).toBe(true);
+    expect(
+      validate({ ...validPlan, assumptions: [{ statement: "x" }] }),
+    ).toBe(false);
+  });
+
   it("has no required key missing from properties", () => {
     const props = Object.keys((FixPlanSchema as any).properties);
     for (const key of (FixPlanSchema as any).required) {

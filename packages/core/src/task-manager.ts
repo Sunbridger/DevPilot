@@ -97,11 +97,24 @@ function planPrompt(
         steps: [{ order: 1, description: "string" }],
         testPlan: ["string"],
         risks: ["string"],
+        assumptions: [
+          {
+            statement: "string",
+            ifWrong: "string",
+            impact: "high | low",
+          },
+        ],
+        alternatives: [{ approach: "string", whyNot: "string" }],
+        blocked: { reason: "string", needed: ["string"] },
       },
       null,
       2,
     ),
     "confidence 只能放在 rootCause 内，不要放到顶层。",
+    "不要向用户提问；遇到不确定时先继续 Read/Grep 验证。",
+    "无法从代码确认的外部信息写入 assumptions，标注 impact；高影响假设会让自动任务转人工。",
+    "有多个改法时选影响面最小、容易回滚的，其他写入 alternatives。",
+    "缺少产品决策或复现信息、无法安全产出方案时，输出 blocked（reason + needed），不要编造执行步骤。",
     "缺失文件/文档类问题：最多读 5 个直接相关文件，不做全仓扫描；evidence 可以指向预期路径和已检查的关键文件。",
     "不要读取 node_modules、spikes、release。",
     "尽量在 4 个 turn 内产出计划，计划保持简短。",
@@ -388,6 +401,27 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
 
     const planJson = JSON.stringify(normalized);
     await deps.tasks.setPlan(task.id, lease, planJson, deps.now());
+
+    const blocked = normalized.blocked as
+      | { reason?: unknown; needed?: unknown }
+      | undefined;
+    if (blocked && typeof blocked.reason === "string" && blocked.reason.trim()) {
+      await deps.logs.append(
+        task.id,
+        "error",
+        {
+          code: "PLAN_BLOCKED",
+          reason: blocked.reason,
+          needed: Array.isArray(blocked.needed)
+            ? blocked.needed.filter((item): item is string => typeof item === "string")
+            : [],
+        },
+        deps.now(),
+      );
+      await move(task, lease, "FAILED", task.step as TaskStep | null);
+      return;
+    }
+
     await deps.approvals.create(
       {
         id: deps.newId(),
@@ -403,9 +437,15 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
     const rootCause = normalized.rootCause as Record<string, unknown>;
     const confidence =
       typeof rootCause.confidence === "string" ? rootCause.confidence : undefined;
-    const willAutoApprove =
-      autoEligible &&
-      meetsConfidence(confidence, project.autoFixMinConfidence ?? "medium");
+    const confidenceOk = meetsConfidence(
+      confidence,
+      project.autoFixMinConfidence ?? "medium",
+    );
+    const assumptions = Array.isArray(normalized.assumptions)
+      ? (normalized.assumptions as Array<Record<string, unknown>>)
+      : [];
+    const highImpact = assumptions.some((item) => item.impact === "high");
+    const willAutoApprove = autoEligible && confidenceOk && !highImpact;
 
     await move(task, lease, "PLAN_REVIEW", "RUN_PLAN", {
       silent: willAutoApprove,
@@ -415,7 +455,10 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       await deps.logs.append(
         task.id,
         "autofix_escalated",
-        { reason: "low_confidence", confidence: confidence ?? "low" },
+        {
+          reason: confidenceOk ? "high_impact_assumption" : "low_confidence",
+          confidence: confidence ?? "low",
+        },
         deps.now(),
       );
       return;

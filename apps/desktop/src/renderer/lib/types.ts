@@ -106,6 +106,13 @@ export interface FixPlan {
   steps: Array<{ order: number; description: string }>;
   testPlan: string[];
   risks: string[];
+  assumptions?: Array<{
+    statement: string;
+    ifWrong: string;
+    impact: "low" | "high";
+  }>;
+  alternatives?: Array<{ approach: string; whyNot: string }>;
+  blocked?: { reason: string; needed: string[] };
 }
 
 export interface CommandResult {

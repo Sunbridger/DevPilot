@@ -66,6 +66,40 @@ export const FixPlanSchema = {
     },
     testPlan: { type: "array", items: { type: "string" } },
     risks: { type: "array", items: { type: "string" } },
+    assumptions: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["statement", "ifWrong", "impact"],
+        properties: {
+          statement: { type: "string" },
+          ifWrong: { type: "string" },
+          impact: { enum: ["low", "high"] },
+        },
+      },
+    },
+    alternatives: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["approach", "whyNot"],
+        properties: {
+          approach: { type: "string" },
+          whyNot: { type: "string" },
+        },
+      },
+    },
+    blocked: {
+      type: "object",
+      additionalProperties: false,
+      required: ["reason", "needed"],
+      properties: {
+        reason: { type: "string" },
+        needed: { type: "array", items: { type: "string" } },
+      },
+    },
   },
 } as const;
 
@@ -86,4 +120,11 @@ export type FixPlan = {
   steps: Array<{ order: number; description: string; targetFile?: string }>;
   testPlan: string[];
   risks: string[];
+  assumptions?: Array<{
+    statement: string;
+    ifWrong: string;
+    impact: "low" | "high";
+  }>;
+  alternatives?: Array<{ approach: string; whyNot: string }>;
+  blocked?: { reason: string; needed: string[] };
 };

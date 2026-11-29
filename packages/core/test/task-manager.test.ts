@@ -625,6 +625,68 @@ describe("task manager", () => {
     expect(calls.runAgent.filter((call) => call.phase === "execute")).toHaveLength(1);
   });
 
+  it("fails a blocked plan instead of entering review", async () => {
+    const { tm, tasks, state, sqlite } = setup();
+    state.agentStructured = {
+      ...validPlan,
+      blocked: { reason: "missing expected behavior", needed: ["product decision"] },
+    };
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("FAILED");
+    const row = sqlite
+      .prepare(
+        "SELECT payload FROM task_logs WHERE task_id = ? AND kind = 'error'",
+      )
+      .get(task.id) as { payload: string } | undefined;
+    expect(JSON.parse(row!.payload)).toMatchObject({
+      code: "PLAN_BLOCKED",
+      reason: "missing expected behavior",
+    });
+  });
+
+  it("keeps a high-impact assumption for human review", async () => {
+    const { tm, tasks, state } = setup({ autoFixRequireApproval: false });
+    state.agentStructured = {
+      ...validPlan,
+      assumptions: [
+        { statement: "only web calls it", ifWrong: "mobile breaks", impact: "high" },
+      ],
+    };
+    const task = await tm.enqueue({
+      issueId: "i1",
+      projectId: "p1",
+      origin: "auto",
+      baseCommit: "abc1234",
+    });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("PLAN_REVIEW");
+  });
+
+  it("auto-approves a low-impact assumption", async () => {
+    const { tm, tasks, state } = setup({ autoFixRequireApproval: false });
+    state.agentStructured = {
+      ...validPlan,
+      assumptions: [
+        { statement: "only web calls it", ifWrong: "log noise", impact: "low" },
+      ],
+    };
+    const task = await tm.enqueue({
+      issueId: "i1",
+      projectId: "p1",
+      origin: "auto",
+      baseCommit: "abc1234",
+    });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("EXECUTING");
+  });
+
   it("enqueues a postmortem after a manual task completes", async () => {
     const { tm, tasks, approvals, calls } = setup({ autoSummary: true });
     const taskId = await toPlanReview(tm);

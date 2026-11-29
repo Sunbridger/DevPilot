@@ -1,0 +1,40 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import type { FixPlan } from "../../lib/types.ts";
+import { PlanDetails } from "./plan-review.tsx";
+
+const plan: FixPlan = {
+  summary: "修复 401",
+  rootCause: {
+    statement: "并发刷新覆盖 token",
+    evidence: [{ file: "src/auth.ts", line: 1, why: "无锁" }],
+    confidence: "medium",
+  },
+  files: [{ path: "src/auth.ts", reason: "加锁" }],
+  steps: [{ order: 1, description: "加锁" }],
+  testPlan: ["npm test"],
+  risks: [],
+  assumptions: [
+    {
+      statement: "只有 Web 端调用该接口",
+      ifWrong: "移动端会继续报错",
+      impact: "high",
+    },
+  ],
+  alternatives: [{ approach: "改调用方", whyNot: "影响面更大" }],
+  blocked: { reason: "缺少期望行为", needed: ["产品确认 A/B"] },
+};
+
+describe("plan details", () => {
+  it("shows assumptions, alternatives and blocked reasons", () => {
+    render(<PlanDetails plan={plan} />);
+
+    expect(screen.getByText("假设")).toBeTruthy();
+    expect(screen.getByText(/只有 Web 端调用/)).toBeTruthy();
+    expect(screen.getByText(/移动端会继续报错/)).toBeTruthy();
+    expect(screen.getByText("备选方案")).toBeTruthy();
+    expect(screen.getByText(/改调用方/)).toBeTruthy();
+    expect(screen.getByText(/缺少期望行为/)).toBeTruthy();
+  });
+});

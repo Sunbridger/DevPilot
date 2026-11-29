@@ -63,6 +63,22 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
             {plan.summary}
           </Markdown>
 
+          {plan.blocked ? (
+            <section className="rounded-control border border-danger/25 bg-danger-soft px-4 py-3">
+              <p className="text-label font-medium text-danger">
+                缺少继续规划的信息
+              </p>
+              <p className="mt-1 text-caption leading-5 text-danger/90">
+                {plan.blocked.reason}
+              </p>
+              {plan.blocked.needed.length > 0 ? (
+                <p className="mt-1 font-mono text-micro text-danger/80">
+                  需要：{plan.blocked.needed.join("、")}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
           <section className="border-t border-line-soft pt-5">
             <SectionLabel>根因</SectionLabel>
             <Markdown>{plan.rootCause.statement}</Markdown>
@@ -81,6 +97,31 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
               </ul>
             ) : null}
           </section>
+
+          {plan.assumptions?.length ? (
+            <section className="border-t border-line-soft pt-5">
+              <SectionLabel>假设</SectionLabel>
+              <ul className="flex flex-col gap-2">
+                {plan.assumptions.map((item, index) => (
+                  <li key={`${item.statement}:${index}`}>
+                    <p className="text-caption leading-5 text-ink-2">
+                      {item.statement}
+                    </p>
+                    <p
+                      className={
+                        item.impact === "high"
+                          ? "mt-0.5 text-caption text-warning"
+                          : "mt-0.5 text-caption text-ink-3"
+                      }
+                    >
+                      {item.impact === "high" ? "高影响" : "低影响"} ·
+                      如果不成立：{item.ifWrong}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="border-t border-line-soft pt-5">
             <SectionLabel>拟改文件</SectionLabel>
@@ -116,6 +157,24 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
               ))}
             </ol>
           </section>
+
+          {plan.alternatives?.length ? (
+            <section className="border-t border-line-soft pt-5">
+              <SectionLabel>备选方案</SectionLabel>
+              <ul className="flex flex-col gap-2">
+                {plan.alternatives.map((item, index) => (
+                  <li key={`${item.approach}:${index}`}>
+                    <span className="text-caption text-ink-2">
+                      {item.approach}
+                    </span>
+                    <span className="ml-2 text-caption text-ink-3">
+                      — {item.whyNot}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="border-t border-line-soft pt-5">
             <SectionLabel>测试计划</SectionLabel>
