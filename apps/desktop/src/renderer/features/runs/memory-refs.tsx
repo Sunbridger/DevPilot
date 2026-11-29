@@ -63,7 +63,7 @@ export function MemoryRefsCard({ refs }: { refs: MemoryRefSnapshot[] }) {
         <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
           {refs.length}
         </span>
-        <span className="min-w-0 truncate text-caption text-ink-3">
+        <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
           规划时注入的索引；已读取 / 仅索引都保留当时的快照
         </span>
         <IconButton

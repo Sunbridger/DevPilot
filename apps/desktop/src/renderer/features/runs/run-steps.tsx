@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -381,23 +383,30 @@ function StepLogs({ events }: { events: TaskEvent[] }) {
   return (
     <>
       <section className="overflow-hidden rounded-control border border-line-soft">
-        <div className="flex h-9 items-center gap-2 px-3">
+        <div className="flex items-center gap-2 px-4 py-2.5">
           <Terminal className="size-3.5 shrink-0 text-ink-3" />
           <span className="text-caption font-medium text-ink-2">执行日志</span>
-          <span className="font-mono text-caption text-ink-3 tabular">
+          <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
             {visible.length} 条
           </span>
           {errors > 0 ? (
             <span className="text-caption text-danger">{errors} 个错误</span>
           ) : null}
-          <div className="ml-auto flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="xs"
+          <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
+            Agent 消息、工具调用与错误
+          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            <IconButton
+              aria-label={open ? "收起执行日志" : "展开执行日志"}
+              title={open ? "收起执行日志" : "展开执行日志"}
               onClick={() => setOpen((value) => !value)}
             >
-              {open ? "收起" : "查看"}
-            </Button>
+              {open ? (
+                <ChevronUp className="size-3.5" />
+              ) : (
+                <ChevronDown className="size-3.5" />
+              )}
+            </IconButton>
             <IconButton
               aria-label="全屏查看执行日志"
               title="全屏查看"

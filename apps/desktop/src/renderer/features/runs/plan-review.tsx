@@ -320,12 +320,14 @@ export function PlanDiscussion({
       <header className="flex items-center gap-2 border-b border-line-soft px-4 py-2.5">
         <span className="text-label font-semibold text-ink">方案讨论</span>
         {history.length > 0 ? (
-          <span className="font-mono text-caption text-ink-3 tabular">
+          <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
             {history.length} 条反馈
           </span>
         ) : null}
+        <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
+          {pending ? "评论会驳回并重新规划" : "历史审批反馈"}
+        </span>
         <IconButton
-          className="ml-auto"
           aria-label={collapsed ? "展开方案讨论" : "收起方案讨论"}
           title={collapsed ? "展开方案讨论" : "收起方案讨论"}
           onClick={() => setCollapsed((value) => !value)}
