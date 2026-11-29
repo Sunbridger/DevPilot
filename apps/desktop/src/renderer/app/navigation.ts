@@ -102,6 +102,8 @@ export type Route =
   | { kind: "issues"; filter: IssueFilter }
   | { kind: "issue"; id: string; taskId?: string }
   | { kind: "projects" }
+  | { kind: "postmortems" }
+  | { kind: "postmortem"; id: string }
   | { kind: "settings"; section?: string };
 
 export interface NavState {
@@ -201,6 +203,8 @@ const ROUTE_TITLES: Record<Route["kind"], string> = {
   issues: "问题",
   issue: "问题",
   projects: "项目",
+  postmortems: "复盘",
+  postmortem: "复盘",
   settings: "设置",
 };
 

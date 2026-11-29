@@ -7,7 +7,11 @@ import type {
   IssueDetail,
   IssueStats,
   IssueSummary,
+  KnowledgeStatus,
   MergeTargets,
+  PostmortemDoc,
+  PostmortemForTask,
+  PostmortemSummary,
   Project,
   ProjectDataSource,
   ProjectHealth,
@@ -31,6 +35,10 @@ export const qk = {
   agent: ["agent"] as const,
   settings: ["settings"] as const,
   appInfo: ["app-info"] as const,
+  postmortems: (projectId: string | null, status: KnowledgeStatus | null) =>
+    ["postmortems", projectId, status] as const,
+  postmortem: (id: string) => ["postmortem", id] as const,
+  postmortemTask: (taskId: string) => ["postmortem-task", taskId] as const,
 };
 
 export function useIssues(filter: IssueFilter) {
@@ -145,6 +153,42 @@ export function useAppInfo() {
   return useQuery({
     queryKey: qk.appInfo,
     queryFn: () => call<AppInfo>("app.info"),
+  });
+}
+
+export function usePostmortems(
+  projectId: string | null,
+  status: KnowledgeStatus | null,
+) {
+  return useQuery({
+    queryKey: qk.postmortems(projectId, status),
+    queryFn: () =>
+      call<PostmortemSummary[]>("knowledge.list", {
+        projectId: projectId ?? undefined,
+        status: status ?? undefined,
+      }),
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function usePostmortem(id: string | null) {
+  return useQuery({
+    queryKey: qk.postmortem(id ?? ""),
+    queryFn: () => call<PostmortemDoc | null>("knowledge.get", { id }),
+    enabled: Boolean(id),
+  });
+}
+
+export function usePostmortemForTask(taskId: string | null) {
+  return useQuery({
+    queryKey: qk.postmortemTask(taskId ?? ""),
+    queryFn: () =>
+      call<PostmortemForTask>("knowledge.forTask", { taskId }),
+    enabled: Boolean(taskId),
+    refetchInterval: (query) => {
+      const state = query.state.data?.job?.state;
+      return state === "pending" || state === "running" ? 3000 : false;
+    },
   });
 }
 

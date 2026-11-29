@@ -1,4 +1,4 @@
-import { CircleDot, FolderKanban, Settings } from "lucide-react";
+import { BookOpen, CircleDot, FolderKanban, Settings } from "lucide-react";
 import {
   issueFilterForTab,
   navActions,
@@ -12,7 +12,12 @@ import { Tooltip } from "../ui/tooltip.tsx";
 
 export function Rail() {
   const route = useRoute();
-  const active = route.kind === "issue" ? "issues" : route.kind;
+  const active =
+    route.kind === "issue"
+      ? "issues"
+      : route.kind === "postmortem"
+        ? "postmortems"
+        : route.kind;
   const { data: stats } = useStats();
   const pendingReview = stats?.pendingReview ?? 0;
 
@@ -39,6 +44,12 @@ export function Rail() {
         label="项目"
         onClick={() => navActions.reset({ kind: "projects" })}
         icon={<FolderKanban className="size-[18px]" />}
+      />
+      <RailItem
+        active={active === "postmortems"}
+        label="复盘"
+        onClick={() => navActions.reset({ kind: "postmortems" })}
+        icon={<BookOpen className="size-[18px]" />}
       />
 
       <div className="flex-1" />

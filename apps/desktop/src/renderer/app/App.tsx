@@ -14,6 +14,8 @@ import { CommandPalette } from "../components/command/command-palette.tsx";
 import { IssuesView } from "../features/issues/issues-view.tsx";
 import { IssueDetailView } from "../features/issues/issue-detail-view.tsx";
 import { ProjectsView } from "../features/projects/projects-view.tsx";
+import { PostmortemsView } from "../features/postmortems/postmortems-view.tsx";
+import { PostmortemDetailView } from "../features/postmortems/postmortem-detail-view.tsx";
 import { SettingsView } from "../features/settings/settings-view.tsx";
 
 const queryClient = new QueryClient({
@@ -102,6 +104,15 @@ function Shell() {
         void client.invalidateQueries({ queryKey: ["issues"] });
         void client.invalidateQueries({ queryKey: ["stats"] });
         void client.invalidateQueries({ queryKey: ["projects"] });
+        return;
+      }
+      if (event.type === "postmortem_changed") {
+        void client.invalidateQueries({ queryKey: ["postmortems"] });
+        void client.invalidateQueries({ queryKey: ["postmortem"] });
+        void client.invalidateQueries({
+          queryKey: ["postmortem-task", event.taskId],
+        });
+        void client.invalidateQueries({ queryKey: ["issue", event.issueId] });
       }
     });
     return off;
@@ -195,6 +206,10 @@ function RouteView({ route }: { route: Route }) {
       return <IssueDetailView id={route.id} taskId={route.taskId} />;
     case "projects":
       return <ProjectsView />;
+    case "postmortems":
+      return <PostmortemsView />;
+    case "postmortem":
+      return <PostmortemDetailView id={route.id} />;
     case "settings":
       return <SettingsView section={route.section} />;
   }
