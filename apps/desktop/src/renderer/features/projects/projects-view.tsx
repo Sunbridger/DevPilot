@@ -817,9 +817,6 @@ export function ProjectPanel({
       <PanelSection
         title="复盘"
         description="修复成功后自动整理错题并与后续修复共享"
-        action={
-          <Switch checked={autoSummary} onCheckedChange={setAutoSummary} />
-        }
       >
         <PermissionRow
           title="自动生成复盘草稿"
