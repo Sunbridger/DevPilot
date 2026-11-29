@@ -115,6 +115,7 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
     },
 
     create: async (args: {
+      id?: string;
       projectId: string;
       title: string;
       summary: string;
@@ -125,7 +126,7 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
         .prepare("SELECT id FROM projects WHERE id = ?")
         .get(args.projectId);
       if (!project) throw new Error("PROJECT_NOT_FOUND");
-      const id = `pm_manual_${randomUUID()}`;
+      const id = args.id ?? `pm_manual_${randomUUID()}`;
       await deps.store.save(
         {
           id,

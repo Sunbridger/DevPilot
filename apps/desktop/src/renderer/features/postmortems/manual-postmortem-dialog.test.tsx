@@ -15,7 +15,18 @@ const callMock = vi.mocked(call);
 
 beforeEach(() => {
   callMock.mockReset();
-  callMock.mockImplementation(async () => ({ id: "pm_manual_1" }) as never);
+  callMock.mockImplementation(async (channel: string) => {
+    if (channel === "app.info") {
+      return {
+        version: "0.1.0",
+        electron: "33",
+        dbPath: "/tmp/userdata/devpilot.db",
+        worktreeRoot: "/tmp/userdata/worktrees",
+        sdkVersion: "0.3.332",
+      } as never;
+    }
+    return { id: "pm_manual_1" } as never;
+  });
 });
 
 function renderDialog() {
@@ -43,12 +54,20 @@ describe("manual postmortem dialog", () => {
     await userEvent.type(screen.getByLabelText(/正文/), "# 正文");
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
 
-    expect(callMock).toHaveBeenCalledWith("knowledge.create", {
-      projectId: "p1",
-      title: "手动复盘",
-      summary: "摘要内容",
-      contentMd: "# 正文",
-      status: "draft",
-    });
+    expect(callMock).toHaveBeenCalledWith(
+      "knowledge.create",
+      expect.objectContaining({
+        projectId: "p1",
+        title: "手动复盘",
+        summary: "摘要内容",
+        contentMd: "# 正文",
+        status: "draft",
+      }),
+    );
+    const [, args] = callMock.mock.calls.find(
+      ([channel]) => channel === "knowledge.create",
+    )!;
+    expect((args as { id: string }).id).toMatch(/^pm_manual_/);
+    expect(screen.getByText(/postmortems\/pm_manual_/)).toBeTruthy();
   });
 });

@@ -274,6 +274,7 @@ export const IpcRequestSchema = z.discriminatedUnion("ch", [
   z.object({
     ch: z.literal("knowledge.create"),
     args: z.object({
+      id: z.string().min(1).max(120).optional(),
       projectId: z.string().min(1),
       title: z.string().trim().min(1).max(300),
       summary: z.string().max(500).default(""),
