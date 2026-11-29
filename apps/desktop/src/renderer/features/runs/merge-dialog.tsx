@@ -41,22 +41,34 @@ export function MergeAction({ task }: { task: TaskDetail }) {
 
   if (task.mergedAt) {
     return (
-      <div className="flex items-center gap-2 text-caption text-ink-2">
-        <GitMerge className="size-3.5 text-success" />
-        已合并到{" "}
-        <span className="font-mono text-ink">
-          {task.mergedBranch} @{task.mergeCommit?.slice(0, 8)}
-        </span>
+      <div className="flex items-center gap-3 px-4 py-3">
+        <GitMerge className="size-4 shrink-0 text-success" />
+        <div className="min-w-0 flex-1">
+          <p className="text-label font-medium text-ink">已合并到分支</p>
+          <p className="truncate text-caption text-ink-3">
+            <span className="font-mono">
+              {task.mergedBranch} @{task.mergeCommit?.slice(0, 8)}
+            </span>
+          </p>
+        </div>
       </div>
     );
   }
 
   return (
     <>
-      <Button variant="primary" size="sm" onClick={() => setOpen(true)}>
-        <GitMerge className="size-3.5" />
-        合并到分支…
-      </Button>
+      <div className="flex items-center gap-3 px-4 py-3">
+        <GitMerge className="size-4 shrink-0 text-ink-3" />
+        <div className="min-w-0 flex-1">
+          <p className="text-label font-medium text-ink">合并到分支</p>
+          <p className="text-caption text-ink-3">
+            把任务分支合并到本地分支，不会 push
+          </p>
+        </div>
+        <Button variant="secondary" size="xs" onClick={() => setOpen(true)}>
+          合并…
+        </Button>
+      </div>
       <MergeDialog task={task} open={open} onOpenChange={setOpen} />
     </>
   );

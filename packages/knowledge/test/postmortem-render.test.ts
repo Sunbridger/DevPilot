@@ -71,6 +71,7 @@ const analysis: PostmortemAnalysis = {
 describe("postmortem rendering", () => {
   it("keeps facts verbatim and writes the narrative sections", () => {
     const md = renderPostmortemMd(facts, analysis);
+    expect(md.startsWith("# 修复复盘：空指针修复")).toBe(true);
     expect(md).toContain("## 问题");
     expect(md).toContain("方案一");
     expect(md).toContain("太粗暴");
@@ -129,6 +130,23 @@ describe("postmortem rendering", () => {
       "src/a.ts",
       "src/b.ts",
     ]);
+  });
+
+  it("compacts long titles and summaries into one bounded line", () => {
+    const result = parsePostmortemAnalysis(
+      {
+        ...analysis,
+        title: `标${"题".repeat(100)}`,
+        summary: `摘\n要 ${"内".repeat(300)}`,
+      },
+      facts,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.title.length).toBeLessThanOrEqual(60);
+    expect(result.value.title.endsWith("…")).toBe(true);
+    expect(result.value.summary.length).toBeLessThanOrEqual(120);
+    expect(result.value.summary).not.toContain("\n");
   });
 
   it("prompt carries the rejection history and the no-invention rule", () => {

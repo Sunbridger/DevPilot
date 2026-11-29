@@ -52,20 +52,49 @@ function recentFeedback(
   return picked;
 }
 
+const MEMORY_MAX_ENTRIES = 50;
+const MEMORY_TOTAL_CHARS = 3_000;
+const MEMORY_TITLE_CHARS = 40;
+const MEMORY_SUMMARY_CHARS = 80;
+const MEMORY_TAG_COUNT = 3;
+const MEMORY_TAG_CHARS = 60;
+
+function clipText(value: string, max: number): string {
+  const text = value.replace(/\s+/g, " ").trim();
+  return text.length > max ? `${text.slice(0, Math.max(0, max - 1))}…` : text;
+}
+
+/** 索引是 prompt 的一部分：每行与总量都硬限制，避免复盘数量或长度把上下文撑爆。 */
 function memorySection(memory: MemoryProjection | null): string {
   if (!memory || memory.entries.length === 0) return "";
-  return [
+  const header = [
     "## 项目错题本（历史复盘，只读）",
     `目录：${memory.dir}`,
     "索引（最近更新的已启用复盘）：",
-    ...memory.entries.map(
-      (entry) =>
-        `- ${entry.fileName} | ${entry.title} | 涉及：${
-          entry.tags.length ? entry.tags.join(", ") : "（未记录）"
-        } | ${entry.summary}`,
-    ),
-    "规则：先判断哪些复盘与当前问题相关，相关时用 Read 打开对应文件，最多读 3 篇；历史方案可能已过时，只能作为线索，根因与改法必须用当前代码证据重新验证，不得照搬。",
-  ].join("\n");
+  ];
+  const rules =
+    "规则：先判断哪些复盘与当前问题相关，相关时用 Read 打开对应文件，最多读 3 篇；历史方案可能已过时，只能作为线索，根因与改法必须用当前代码证据重新验证，不得照搬。";
+
+  let used = [...header, rules].join("\n").length;
+  const lines: string[] = [];
+  for (const entry of memory.entries.slice(0, MEMORY_MAX_ENTRIES)) {
+    const tags = entry.tags
+      .slice(0, MEMORY_TAG_COUNT)
+      .map((tag) => clipText(tag, MEMORY_TAG_CHARS))
+      .join(", ");
+    const line = `- ${clipText(entry.fileName, 80)} | ${clipText(
+      entry.title,
+      MEMORY_TITLE_CHARS,
+    )} | 涉及：${tags || "（未记录）"} | ${clipText(
+      entry.summary,
+      MEMORY_SUMMARY_CHARS,
+    )}`;
+    if (used + line.length + 1 > MEMORY_TOTAL_CHARS) break;
+    lines.push(line);
+    used += line.length + 1;
+  }
+  if (lines.length === 0) return "";
+  return [...header, ...lines, rules].join("\n");
 }
 
 function planPrompt(
@@ -330,6 +359,7 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
         deps.now(),
       );
     }
+    const memoryReads = new Set<string>();
     const result = await deps.agent.runAgent(
       {
         taskId: task.id,
@@ -347,9 +377,37 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
         signal: controllers.get(task.id)?.signal,
       },
       async (event) => {
+        if (event.kind === "tool_use" && memory) {
+          const payload = event.payload as {
+            name?: unknown;
+            input?: { file_path?: unknown };
+          } | null;
+          const filePath = payload?.input?.file_path;
+          if (payload?.name === "Read" && typeof filePath === "string") {
+            const entry = memory.entries.find(
+              (item) =>
+                filePath === join(memory.dir, item.fileName) ||
+                filePath.endsWith(`/${item.fileName}`),
+            );
+            if (entry) memoryReads.add(entry.fileName);
+          }
+        }
         await deps.logs.append(task.id, event.kind, event.payload, deps.now());
       },
     );
+
+    if (memory && memoryReads.size > 0) {
+      await deps.logs.append(
+        task.id,
+        "memory_refs",
+        {
+          docs: memory.entries.filter((entry) =>
+            memoryReads.has(entry.fileName),
+          ),
+        },
+        deps.now(),
+      );
+    }
 
     if (result.costUsd > 0) await deps.tasks.addCost(task.id, result.costUsd);
     if (await checkCancel(task, lease)) return;

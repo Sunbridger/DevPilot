@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -51,5 +52,30 @@ describe("memory projection", () => {
       listApproved: async () => [],
     });
     expect(await projection.materialize("p2")).toBeNull();
+    expect(existsSync(join(root, "p2"))).toBe(false);
+  });
+
+  it("clears stale files when the last approved doc is removed", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pm-mem-"));
+    let docs = [
+      {
+        id: "k1",
+        title: "t",
+        summary: "s",
+        tags: [],
+        contentMd: "# 复盘",
+      },
+    ];
+    const projection = createMemoryProjection({
+      root,
+      listApproved: async () => docs,
+    });
+    await projection.materialize("p1");
+    const dir = join(root, "p1");
+    writeFileSync(join(dir, "crash.md.tmp"), "leftover");
+
+    docs = [];
+    expect(await projection.materialize("p1")).toBeNull();
+    expect(readdirSync(dir)).toEqual([]);
   });
 });

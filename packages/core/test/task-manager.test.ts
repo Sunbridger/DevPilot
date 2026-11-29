@@ -34,6 +34,7 @@ function setup(
     autoSummary?: boolean;
     memory?: MemoryProjection | null;
     memoryThrows?: boolean;
+    memoryReads?: string[];
   } = {},
 ) {
   const d = openDb(":memory:");
@@ -117,14 +118,17 @@ function setup(
   };
 
   const agent = {
-    runAgent: async (req: {
-      phase: string;
-      cwd: string;
-      prompt: string;
-      permissions?: { allowBash: boolean; allowNetwork: boolean };
-      limits: { maxTurns: number; maxBudgetUsd: number; timeoutMs: number };
-      readableDirs?: string[];
-    }) => {
+    runAgent: async (
+      req: {
+        phase: string;
+        cwd: string;
+        prompt: string;
+        permissions?: { allowBash: boolean; allowNetwork: boolean };
+        limits: { maxTurns: number; maxBudgetUsd: number; timeoutMs: number };
+        readableDirs?: string[];
+      },
+      onEvent?: (event: { kind: string; payload: unknown }) => unknown,
+    ) => {
       calls.runAgent.push({
         phase: req.phase,
         cwd: req.cwd,
@@ -133,6 +137,12 @@ function setup(
         limits: req.limits,
         readableDirs: req.readableDirs,
       });
+      for (const filePath of options.memoryReads ?? []) {
+        await onEvent?.({
+          kind: "tool_use",
+          payload: { name: "Read", input: { file_path: filePath } },
+        });
+      }
       if (options.agentDelayMs) {
         await new Promise((r) => setTimeout(r, options.agentDelayMs));
       }
@@ -659,6 +669,100 @@ describe("task manager", () => {
     expect(plan.prompt).toContain("最多读 3 篇");
     expect(plan.readableDirs).toEqual(["/tmp/memory/p1"]);
     expect(plan.limits).toMatchObject({ maxTurns: 20, maxBudgetUsd: 1 });
+  });
+
+  it("snapshots the postmortems the plan agent actually read", async () => {
+    const memory = {
+      dir: "/tmp/memory/p1",
+      entries: [
+        {
+          fileName: "pm_1.md",
+          title: "登录 401",
+          summary: "刷新未加锁",
+          tags: ["src/auth.ts"],
+        },
+        {
+          fileName: "pm_2.md",
+          title: "导出超时",
+          summary: "流式写入",
+          tags: ["src/export.ts"],
+        },
+      ],
+    };
+    const { tm, sqlite } = setup({
+      memory,
+      memoryReads: ["/tmp/memory/p1/pm_2.md"],
+    });
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    const row = sqlite
+      .prepare(
+        "SELECT payload FROM task_logs WHERE task_id = ? AND kind = 'memory_refs'",
+      )
+      .get(task.id) as { payload: string } | undefined;
+    expect(row).toBeDefined();
+    expect(JSON.parse(row!.payload).docs).toEqual([
+      {
+        fileName: "pm_2.md",
+        title: "导出超时",
+        summary: "流式写入",
+        tags: ["src/export.ts"],
+      },
+    ]);
+  });
+
+  it("does not snapshot when the plan read no memory file", async () => {
+    const memory = {
+      dir: "/tmp/memory/p1",
+      entries: [
+        {
+          fileName: "pm_1.md",
+          title: "登录 401",
+          summary: "刷新未加锁",
+          tags: [],
+        },
+      ],
+    };
+    const { tm, sqlite } = setup({
+      memory,
+      memoryReads: ["/tmp/repo-p1/src/a.ts"],
+    });
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    const row = sqlite
+      .prepare(
+        "SELECT payload FROM task_logs WHERE task_id = ? AND kind = 'memory_refs'",
+      )
+      .get(task.id);
+    expect(row).toBeUndefined();
+  });
+
+  it("bounds the memory index and trims each entry", async () => {
+    const entries = Array.from({ length: 60 }, (_, index) => ({
+      fileName: `pm_${index}.md`,
+      title: `标题${"长".repeat(80)}`,
+      summary: `摘要${"长".repeat(300)}`,
+      tags: Array.from({ length: 8 }, (_, tag) => `src/really/long/path/${tag}.ts`),
+    }));
+    const { tm, calls } = setup({
+      memory: { dir: "/tmp/memory/p1", entries },
+    });
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    const prompt = calls.runAgent.find((call) => call.phase === "plan")!.prompt;
+    const indexLines = prompt
+      .split("\n")
+      .filter((line) => line.startsWith("- pm_"));
+    expect(indexLines.length).toBeGreaterThan(0);
+    expect(indexLines.length).toBeLessThanOrEqual(50);
+    expect(prompt.length).toBeLessThan(5_000);
+    expect(indexLines[0]).not.toContain("长".repeat(80));
   });
 
   it("continues planning when the memory projection fails", async () => {

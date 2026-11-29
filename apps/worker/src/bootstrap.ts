@@ -62,6 +62,7 @@ import {
 import { mapIssue } from "./issue-queries.ts";
 import { createKnowledgeRpc } from "./knowledge-rpc.ts";
 import { createMemoryProjection } from "./memory-files.ts";
+import { createMemoryRefresher } from "./memory-refresh.ts";
 import { createPostmortemRunner } from "./postmortems.ts";
 import { listProjects as listProjectRows, updateProject } from "./projects-rpc.ts";
 import { createReleaseResolver } from "./release-baseline.ts";
@@ -324,11 +325,18 @@ const postmortemRunner = createPostmortemRunner({
   },
   emit: (event) => emit(event),
 });
+const memoryRefresher = createMemoryRefresher({
+  materialize: (projectId) => memoryProjection.materialize(projectId),
+  onError: (error) => {
+    process.stderr.write(`MEMORY_REFRESH_FAILED ${String(error)}\n`);
+  },
+});
 const knowledgeRpc = createKnowledgeRpc({
   db: handle,
   store: knowledgeStore,
   jobs: postmortemJobs,
   schedule: () => void postmortemTick(),
+  refresh: (projectId) => memoryRefresher.schedule(projectId),
   now: () => Date.now(),
 });
 

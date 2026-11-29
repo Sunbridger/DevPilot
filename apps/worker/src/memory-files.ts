@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   readdirSync,
   renameSync,
@@ -26,9 +27,17 @@ export function createMemoryProjection(deps: {
   return {
     async materialize(projectId: string) {
       const docs = await deps.listApproved(projectId, 50);
-      if (docs.length === 0) return null;
-
       const dir = join(deps.root, projectId);
+      if (docs.length === 0) {
+        if (existsSync(dir)) {
+          for (const name of readdirSync(dir)) {
+            if (name.endsWith(".md") || name.endsWith(".tmp")) {
+              rmSync(join(dir, name));
+            }
+          }
+        }
+        return null;
+      }
       mkdirSync(dir, { recursive: true });
 
       const entries = docs.map((doc) => ({
@@ -47,7 +56,9 @@ export function createMemoryProjection(deps: {
 
       const keep = new Set(entries.map((entry) => entry.fileName));
       for (const name of readdirSync(dir)) {
-        if (name.endsWith(".md") && !keep.has(name)) {
+        if (name.endsWith(".tmp")) {
+          rmSync(join(dir, name));
+        } else if (name.endsWith(".md") && !keep.has(name)) {
           rmSync(join(dir, name));
         }
       }

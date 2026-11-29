@@ -57,6 +57,8 @@ beforeEach(() => {
         (item) => !status || item.status === status,
       ) as never;
     }
+    if (channel === "knowledge.setStatus") return { ok: true } as never;
+    if (channel === "knowledge.delete") return { ok: true } as never;
     throw new Error(`unexpected channel ${channel}`);
   });
 });
@@ -80,10 +82,39 @@ describe("postmortems view", () => {
       await screen.findByText("登录后刷新导致 401 循环"),
     ).toBeTruthy();
     expect(screen.getByText("导出 CSV 内存溢出")).toBeTruthy();
+    expect(
+      screen.getByRole("columnheader", { name: "操作" }),
+    ).toBeTruthy();
 
     await userEvent.click(screen.getByRole("button", { name: "草稿" }));
 
     expect(screen.queryByText("登录后刷新导致 401 循环")).toBeNull();
     expect(screen.getByText("导出 CSV 内存溢出")).toBeTruthy();
+  });
+
+  it("toggles status from the list without opening the document", async () => {
+    renderView();
+    await screen.findByText("导出 CSV 内存溢出");
+
+    await userEvent.click(screen.getByRole("button", { name: "启用" }));
+
+    expect(callMock).toHaveBeenCalledWith("knowledge.setStatus", {
+      id: "pm_2",
+      status: "approved",
+    });
+  });
+
+  it("deletes from the list after confirmation", async () => {
+    renderView();
+    await screen.findByText("登录后刷新导致 401 循环");
+
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "删除复盘" })[0]!,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "删除" }));
+
+    expect(callMock).toHaveBeenCalledWith("knowledge.delete", {
+      id: "pm_1",
+    });
   });
 });

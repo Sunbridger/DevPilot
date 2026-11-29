@@ -6,6 +6,8 @@ export interface KnowledgeRpcDeps {
   store: KnowledgeStore;
   jobs: PostmortemJobRepo;
   schedule(): void;
+  /** 写穿该项目的内存投影（防抖由调用方实现） */
+  refresh(projectId: string): void;
   now(): number;
 }
 
@@ -59,8 +61,9 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
       title?: string;
       summary?: string;
       contentMd?: string;
-    }) => ({
-      ok: deps.store.updateDoc(
+    }) => {
+      const projectId = deps.store.get(args.id)?.projectId ?? null;
+      const ok = deps.store.updateDoc(
         args.id,
         {
           ...(args.title !== undefined ? { title: args.title } : {}),
@@ -70,15 +73,23 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
             : {}),
         },
         deps.now(),
-      ),
-    }),
+      );
+      if (ok && projectId) deps.refresh(projectId);
+      return { ok };
+    },
 
-    setStatus: async (args: { id: string; status: KnowledgeStatus }) => ({
-      ok: deps.store.setStatus(args.id, args.status, deps.now()),
-    }),
+    setStatus: async (args: { id: string; status: KnowledgeStatus }) => {
+      const projectId = deps.store.get(args.id)?.projectId ?? null;
+      const ok = deps.store.setStatus(args.id, args.status, deps.now());
+      if (ok && projectId) deps.refresh(projectId);
+      return { ok };
+    },
 
-    remove: async (args: { id: string }) => ({
-      ok: deps.store.delete(args.id),
-    }),
+    remove: async (args: { id: string }) => {
+      const projectId = deps.store.get(args.id)?.projectId ?? null;
+      const ok = deps.store.delete(args.id);
+      if (ok && projectId) deps.refresh(projectId);
+      return { ok };
+    },
   };
 }

@@ -73,8 +73,8 @@ export interface PostmortemAnalysis {
 export const PostmortemAnalysisSchema = {
   type: "object",
   properties: {
-    title: { type: "string" },
-    summary: { type: "string" },
+    title: { type: "string", maxLength: 60 },
+    summary: { type: "string", maxLength: 120 },
     rootCause: { type: "string" },
     finalSolution: { type: "string" },
     lessons: {
@@ -140,6 +140,11 @@ export function deriveConfidenceFromExits(
 
 function isText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function compactText(value: string, max: number): string {
+  const text = value.replace(/\s+/g, " ").trim();
+  return text.length > max ? `${text.slice(0, Math.max(0, max - 1))}…` : text;
 }
 
 function stringArray(value: unknown): string[] {
@@ -218,8 +223,8 @@ export function parsePostmortemAnalysis(
   return {
     ok: true,
     value: {
-      title: raw.title,
-      summary: raw.summary,
+      title: compactText(raw.title, 60),
+      summary: compactText(raw.summary, 120),
       rootCause: raw.rootCause,
       finalSolution: raw.finalSolution,
       lessons,
@@ -273,7 +278,7 @@ export function renderPostmortemMd(
     facts.verify?.exitCode ?? 1,
   );
 
-  push(`# 修复复盘：${facts.issue.title}`);
+  push(`# 修复复盘：${analysis.title}`);
   push(
     `> 来源 issue · 任务 ${facts.taskId.slice(0, 8)} · ${formatTime(facts.generatedAt)}`,
   );

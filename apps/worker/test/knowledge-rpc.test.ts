@@ -24,12 +24,16 @@ function setup() {
   const store = new KnowledgeStore(d);
   const jobs = new PostmortemJobRepo(d);
   let scheduled = 0;
+  const refreshed: string[] = [];
   const rpc = createKnowledgeRpc({
     db: d,
     store,
     jobs,
     schedule: () => {
       scheduled += 1;
+    },
+    refresh: (projectId) => {
+      refreshed.push(projectId);
     },
     now: () => NOW,
   });
@@ -38,6 +42,7 @@ function setup() {
     store,
     jobs,
     rpc,
+    refreshed,
     scheduledCount: () => scheduled,
   };
 }
@@ -102,8 +107,8 @@ describe("knowledge rpc", () => {
     });
   });
 
-  it("updates content, flips status, and deletes", async () => {
-    const { store, rpc } = setup();
+  it("updates content, flips status, deletes, and refreshes memory", async () => {
+    const { store, rpc, refreshed } = setup();
     await store.save(
       {
         id: "pm_t1",
@@ -136,5 +141,6 @@ describe("knowledge rpc", () => {
     );
     expect(await rpc.remove({ id: "pm_t1" })).toEqual({ ok: true });
     expect(store.get("pm_t1")).toBeNull();
+    expect(refreshed).toEqual(["p1", "p1", "p1"]);
   });
 });

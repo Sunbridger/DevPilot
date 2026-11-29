@@ -1,14 +1,22 @@
 import { useState } from "react";
-import { BookOpen } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { BookOpen, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { navActions } from "../../app/navigation.ts";
 import { usePostmortems, useProjects } from "../../lib/queries.ts";
 import { timeAgo } from "../../lib/format.ts";
+import { call } from "../../lib/bridge.ts";
+import { humanError } from "../../lib/errors.ts";
 import { cn } from "../../lib/utils.ts";
 import type { KnowledgeStatus, PostmortemSummary } from "../../lib/types.ts";
+import { Button } from "../../components/ui/button.tsx";
+import { Dialog } from "../../components/ui/dialog.tsx";
 import { Dropdown } from "../../components/ui/dropdown.tsx";
 import type { DropdownOption } from "../../components/ui/dropdown.tsx";
 import { EmptyState } from "../../components/ui/empty.tsx";
+import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
+import { Spinner } from "../../components/ui/spinner.tsx";
 
 const STATUS_TABS: Array<{ key: "all" | KnowledgeStatus; label: string }> = [
   { key: "all", label: "全部" },
@@ -32,6 +40,12 @@ const STATUS_CLASS: Record<KnowledgeStatus, string> = {
 export function PostmortemsView() {
   const [projectId, setProjectId] = useState("");
   const [status, setStatus] = useState<"all" | KnowledgeStatus>("all");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PostmortemSummary | null>(
+    null,
+  );
+  const [deleting, setDeleting] = useState(false);
+  const queryClient = useQueryClient();
   const { data: projects } = useProjects();
   const { data, isLoading } = usePostmortems(
     projectId || null,
@@ -46,6 +60,42 @@ export function PostmortemsView() {
       label: project.name,
     })),
   ];
+
+  async function refresh() {
+    await queryClient.invalidateQueries({ queryKey: ["postmortems"] });
+    await queryClient.invalidateQueries({ queryKey: ["postmortem"] });
+  }
+
+  async function toggleStatus(row: PostmortemSummary) {
+    if (busyId) return;
+    setBusyId(row.id);
+    try {
+      await call("knowledge.setStatus", {
+        id: row.id,
+        status: row.status === "approved" ? "archived" : "approved",
+      });
+      await refresh();
+    } catch (error) {
+      toast.error(humanError(error));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function remove() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    try {
+      await call("knowledge.delete", { id: deleteTarget.id });
+      await refresh();
+      toast.success("复盘已删除");
+      setDeleteTarget(null);
+    } catch (error) {
+      toast.error(humanError(error));
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
@@ -98,37 +148,87 @@ export function PostmortemsView() {
             description="修复完成后会自动生成复盘草稿；确认启用后，后续规划会参考这些经验。"
           />
         ) : (
-          <table className="w-full border-collapse text-label">
+          <table className="w-full max-w-[1120px] table-fixed border-collapse text-label">
+            <colgroup>
+              <col />
+              <col className="w-[180px]" />
+              <col className="w-[100px]" />
+              <col className="w-[120px]" />
+              <col className="w-[120px]" />
+            </colgroup>
             <thead>
               <tr className="border-b border-line text-left text-caption text-ink-3">
                 <th className="py-2 pr-3 font-normal">标题</th>
-                <th className="w-32 py-2 pr-3 font-normal">项目</th>
-                <th className="w-24 py-2 pr-3 font-normal">状态</th>
-                <th className="w-32 py-2 text-right font-normal">更新时间</th>
+                <th className="py-2 pr-3 font-normal">项目</th>
+                <th className="py-2 pr-3 font-normal">状态</th>
+                <th className="py-2 pr-3 text-right font-normal">更新时间</th>
+                <th className="py-2 text-right font-normal">操作</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row) => (
-                <PostmortemRow key={row.id} row={row} />
+                <PostmortemRow
+                  key={row.id}
+                  row={row}
+                  busy={busyId === row.id}
+                  onToggle={() => void toggleStatus(row)}
+                  onDelete={() => setDeleteTarget(row)}
+                />
               ))}
             </tbody>
           </table>
         )}
       </div>
+
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="删除复盘"
+        description="删除后无法恢复，也不会再参与规划注入。"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
+              取消
+            </Button>
+            <Button
+              variant="danger"
+              disabled={deleting}
+              onClick={() => void remove()}
+            >
+              {deleting ? <Spinner /> : null}
+              删除
+            </Button>
+          </>
+        }
+      >
+        <p className="text-label text-ink-2">{deleteTarget?.title}</p>
+      </Dialog>
     </section>
   );
 }
 
-function PostmortemRow({ row }: { row: PostmortemSummary }) {
+function PostmortemRow({
+  row,
+  busy,
+  onToggle,
+  onDelete,
+}: {
+  row: PostmortemSummary;
+  busy: boolean;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
   return (
     <tr
       className="cursor-default border-b border-line-soft hover:bg-surface-hover"
       onClick={() => navActions.navigate({ kind: "postmortem", id: row.id })}
     >
-      <td className="py-2.5 pr-3">
+      <td className="min-w-0 py-2.5 pr-3">
         <button
           type="button"
-          className="block max-w-full truncate text-left font-medium text-ink hover:text-accent"
+          className="block w-full truncate text-left font-medium text-ink hover:text-accent"
           onClick={(event) => {
             event.stopPropagation();
             navActions.navigate({ kind: "postmortem", id: row.id });
@@ -141,7 +241,7 @@ function PostmortemRow({ row }: { row: PostmortemSummary }) {
         ) : null}
       </td>
       <td className="py-2.5 pr-3 text-caption text-ink-2">
-        {row.projectName ?? "—"}
+        <span className="block truncate">{row.projectName ?? "—"}</span>
       </td>
       <td className="py-2.5 pr-3">
         <span
@@ -153,8 +253,34 @@ function PostmortemRow({ row }: { row: PostmortemSummary }) {
           {STATUS_LABEL[row.status]}
         </span>
       </td>
-      <td className="py-2.5 text-right text-caption text-ink-3">
+      <td className="py-2.5 pr-3 text-right text-caption text-ink-3">
         {timeAgo(row.updatedAt)}
+      </td>
+      <td className="py-2.5">
+        <div className="flex items-center justify-end gap-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={busy}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle();
+            }}
+          >
+            {row.status === "approved" ? "停用" : "启用"}
+          </Button>
+          <IconButton
+            aria-label="删除复盘"
+            title="删除复盘"
+            disabled={busy}
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete();
+            }}
+          >
+            <Trash2 className="size-3.5" />
+          </IconButton>
+        </div>
       </td>
     </tr>
   );

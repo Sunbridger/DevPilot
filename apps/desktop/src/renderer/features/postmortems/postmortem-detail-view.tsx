@@ -11,10 +11,13 @@ import { cn } from "../../lib/utils.ts";
 import type { KnowledgeStatus } from "../../lib/types.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
-import { Field, Input, Textarea } from "../../components/ui/field.tsx";
+import { Textarea } from "../../components/ui/field.tsx";
 import { Markdown } from "../../components/ui/markdown.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
+import { bodyOfContent, withTitleHeading } from "./postmortem-content.ts";
+import { PostmortemFilePreview } from "./postmortem-file-preview.tsx";
+import { DocSection } from "./postmortem-section.tsx";
 
 const STATUS_LABEL: Record<KnowledgeStatus, string> = {
   draft: "草稿",
@@ -43,7 +46,7 @@ export function PostmortemDetailView({ id }: { id: string }) {
     if (!doc || editing) return;
     setTitle(doc.title);
     setSummary(doc.summary ?? "");
-    setContentMd(doc.contentMd);
+    setContentMd(bodyOfContent(doc.contentMd));
   }, [doc, editing]);
 
   async function refresh() {
@@ -55,7 +58,12 @@ export function PostmortemDetailView({ id }: { id: string }) {
     if (saving || !title.trim()) return;
     setSaving(true);
     try {
-      await call("knowledge.update", { id, title, summary, contentMd });
+      await call("knowledge.update", {
+        id,
+        title,
+        summary,
+        contentMd: withTitleHeading(title, contentMd),
+      });
       setEditing(false);
       await refresh();
       toast.success("复盘已保存");
@@ -173,28 +181,48 @@ export function PostmortemDetailView({ id }: { id: string }) {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 [scrollbar-gutter:stable]">
         {editing ? (
-          <div className="mx-auto flex max-w-[860px] flex-col gap-4">
-            <Field label="标题">
-              <Input
+          <div className="mx-auto flex max-w-[860px] flex-col gap-3">
+            <DocSection
+              title="标题"
+              hint={`${title.length} 字 · 页面标题，也是正文的一级标题`}
+            >
+              <Textarea
+                aria-label="标题"
                 value={title}
                 onChange={(event) => setTitle(event.target.value)}
                 maxLength={300}
+                className="field-sizing-content min-h-[44px] resize-none"
               />
-            </Field>
-            <Field label="摘要" hint="用于错题本列表与规划索引。">
-              <Input
+            </DocSection>
+            <DocSection
+              title="摘要"
+              hint={`${summary.length} 字 · 列表与规划时使用，建议 80 字以内`}
+            >
+              <Textarea
+                aria-label="摘要"
                 value={summary}
                 onChange={(event) => setSummary(event.target.value)}
                 maxLength={500}
+                className="field-sizing-content min-h-[64px] resize-none"
               />
-            </Field>
-            <Field label="正文" hint="Markdown，保存后立即生效。">
+            </DocSection>
+            <DocSection title="正文" hint="Markdown，保存后立即生效">
               <Textarea
+                aria-label="正文"
                 value={contentMd}
                 onChange={(event) => setContentMd(event.target.value)}
                 className="min-h-[420px] font-mono text-caption"
               />
-            </Field>
+            </DocSection>
+            <PostmortemFilePreview
+              docId={doc.id}
+              projectId={doc.projectId}
+              status={doc.status}
+              title={title}
+              summary={summary}
+              tags={doc.tags}
+              contentMd={withTitleHeading(title, contentMd)}
+            />
             <div className="flex justify-end gap-2">
               <Button
                 variant="ghost"
@@ -202,7 +230,7 @@ export function PostmortemDetailView({ id }: { id: string }) {
                   setEditing(false);
                   setTitle(doc.title);
                   setSummary(doc.summary ?? "");
-                  setContentMd(doc.contentMd);
+                  setContentMd(bodyOfContent(doc.contentMd));
                 }}
               >
                 取消
@@ -218,8 +246,28 @@ export function PostmortemDetailView({ id }: { id: string }) {
             </div>
           </div>
         ) : (
-          <div className="mx-auto max-w-[860px]">
-            <Markdown>{doc.contentMd}</Markdown>
+          <div className="mx-auto flex max-w-[860px] flex-col gap-3">
+            <DocSection title="摘要" hint="列表与规划时使用">
+              {doc.summary ? (
+                <p className="text-body leading-6 text-ink-2">
+                  {doc.summary}
+                </p>
+              ) : (
+                <p className="text-caption text-ink-3">（无摘要）</p>
+              )}
+            </DocSection>
+            <DocSection title="正文" hint="Markdown">
+              <Markdown>{bodyOfContent(doc.contentMd)}</Markdown>
+            </DocSection>
+            <PostmortemFilePreview
+              docId={doc.id}
+              projectId={doc.projectId}
+              status={doc.status}
+              title={doc.title}
+              summary={doc.summary ?? ""}
+              tags={doc.tags}
+              contentMd={doc.contentMd}
+            />
           </div>
         )}
       </div>

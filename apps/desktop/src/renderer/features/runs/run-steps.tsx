@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   AlertTriangle,
+  CheckCircle2,
   Maximize2,
   Minimize2,
   RotateCcw,
@@ -23,6 +24,7 @@ import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { Stepper } from "./stepper.tsx";
 import { PlanDetails, PlanDiscussion } from "./plan-review.tsx";
+import { MemoryRefsCard, memoryRefsFromEvents } from "./memory-refs.tsx";
 import { LogStream, agentLogEvents } from "./log-stream.tsx";
 import { VerifyCard } from "./verify-card.tsx";
 import { DiffView } from "./diff-view.tsx";
@@ -179,6 +181,7 @@ function StepBody({
       return task.plan ? (
         <div className="flex flex-col gap-3">
           <PlanDetails plan={task.plan} />
+          <MemoryRefsCard refs={memoryRefsFromEvents(events)} />
           <PlanDiscussion
             task={task}
             draft={draft}
@@ -284,12 +287,18 @@ function DoneStep({
 }) {
   if (task.status === "COMPLETED") {
     return (
-      <div className="flex flex-col gap-3">
-        <section className="rounded-control border border-success/25 bg-success-soft px-4 py-3 text-label text-success">
-          修复完成。可以查看下方改动，或复制 patch。
-        </section>
-        <PostmortemCard taskId={task.id} />
-        <MergeAction task={task} />
+      <div className="flex flex-col gap-4">
+        <Card className="overflow-hidden">
+          <div className="flex items-center gap-3 border-b border-line-soft px-4 py-3">
+            <CheckCircle2 className="size-4 shrink-0 text-success" />
+            <span className="text-label font-medium text-ink">修复完成</span>
+            <span className="text-caption text-ink-3">自测通过</span>
+          </div>
+          <div className="divide-y divide-line-soft">
+            <PostmortemCard taskId={task.id} />
+            <MergeAction task={task} />
+          </div>
+        </Card>
         <DiffView diff={task.diff} />
       </div>
     );
