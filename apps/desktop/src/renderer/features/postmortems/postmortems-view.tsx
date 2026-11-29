@@ -332,7 +332,7 @@ function PostmortemRow({
         className="border-b border-line-soft py-3 pl-2"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex flex-wrap items-center justify-end gap-1">
           <Button
             variant="ghost"
             size="xs"

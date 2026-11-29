@@ -83,8 +83,7 @@ describe("IssueList 行操作菜单", () => {
     const user = userEvent.setup();
     renderList([issue()]);
 
-    await user.click(screen.getByLabelText("DEV-1 的更多操作"));
-    await user.click(await screen.findByText("编辑问题"));
+    await user.click(screen.getByRole("button", { name: "编辑" }));
 
     expect(screen.getByText("编辑 DEV-1")).toBeTruthy();
     expect(screen.getByTestId("route").textContent).toBe(
@@ -131,8 +130,7 @@ describe("IssueList 行操作菜单", () => {
     const user = userEvent.setup();
     renderList([issue()]);
 
-    await user.click(screen.getByLabelText("DEV-1 的更多操作"));
-    await user.click(await screen.findByText("删除问题"));
+    await user.click(screen.getByLabelText("删除 DEV-1"));
 
     expect(screen.getByText("删除 DEV-1？")).toBeTruthy();
     expect(screen.getByTestId("route").textContent).toBe(

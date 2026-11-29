@@ -1,11 +1,5 @@
 import { useMemo, useState } from "react";
-import {
-  ArrowDown,
-  ArrowUp,
-  MoreHorizontal,
-  Pencil,
-  Trash2,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { IssueSummary, Severity } from "../../lib/types.ts";
 import { navActions } from "../../app/navigation.ts";
@@ -25,7 +19,6 @@ import { SeverityIcon } from "../../components/ui/severity-icon.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { EmptyState } from "../../components/ui/empty.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
-import { Menu, MenuItem, MenuSeparator } from "../../components/ui/menu.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import { useIssueActions } from "./actions.ts";
@@ -140,8 +133,8 @@ export function IssueList({
                 onClick={() => toggle("lastSeenAt")}
               />
             </th>
-            <th className="h-9 w-10 border-b border-line font-normal">
-              <span className="sr-only">操作</span>
+            <th className="h-9 w-28 border-b border-line text-right font-normal">
+              操作
             </th>
           </tr>
         </thead>
@@ -212,39 +205,29 @@ export function IssueList({
               <td className="border-b border-line-soft py-3 text-right text-caption text-ink-3 tabular">
                 {timeAgo(issue.lastSeenAt)}
               </td>
-              <td className="border-b border-line-soft py-3 pl-2">
-                <div
-                  className="flex justify-end opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
-                  onClick={(event) => event.stopPropagation()}
-                >
-                  <Menu
-                    align="end"
-                    trigger={
-                      <IconButton
-                        aria-label={`${issue.identifier} 的更多操作`}
-                        onClick={(event) => event.stopPropagation()}
-                      >
-                        <MoreHorizontal className="size-4" />
-                      </IconButton>
-                    }
+              <td
+                className="border-b border-line-soft py-3 pl-2"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setEditTarget(issue)}
                   >
-                    <MenuItem onClick={() => setEditTarget(issue)}>
-                      <span className="inline-flex items-center gap-2">
-                        <Pencil className="size-3.5" /> 编辑问题
-                      </span>
-                    </MenuItem>
-                    <MenuSeparator />
-                    <MenuItem
-                      danger
-                      disabled={hasActiveTask(issue)}
-                      shortcut={hasActiveTask(issue) ? "运行中" : undefined}
-                      onClick={() => setDeleteTarget(issue)}
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Trash2 className="size-3.5" /> 删除问题
-                      </span>
-                    </MenuItem>
-                  </Menu>
+                    <Pencil className="size-3.5" />
+                    编辑
+                  </Button>
+                  <IconButton
+                    aria-label={`删除 ${issue.identifier}`}
+                    title={
+                      hasActiveTask(issue) ? "运行中，先结束任务" : "删除问题"
+                    }
+                    disabled={hasActiveTask(issue)}
+                    onClick={() => setDeleteTarget(issue)}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </IconButton>
                 </div>
               </td>
             </tr>
