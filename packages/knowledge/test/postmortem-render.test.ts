@@ -98,6 +98,7 @@ describe("postmortem rendering", () => {
         ...analysis,
         wrongApproaches: [
           { version: 1, approach: "a", whyRejected: "b" },
+          { version: 2, approach: "approved-plan", whyRejected: "b" },
           { version: 9, approach: "fake", whyRejected: "b" },
         ],
         codeChanges: [
@@ -135,6 +136,12 @@ describe("postmortem rendering", () => {
     expect(prompt).toContain("方案一");
     expect(prompt).toContain("太粗暴");
     expect(prompt).toContain("不得编造");
+  });
+
+  it("warns that the workspace may be stale when the worktree was recycled", () => {
+    const stale = buildPostmortemPrompt(facts, { worktreeMissing: true });
+    expect(stale).toContain("可能已不含本次改动");
+    expect(buildPostmortemPrompt(facts)).not.toContain("可能已不含本次改动");
   });
 
   it("marks root cause verified only when baseline failed and after passed", () => {

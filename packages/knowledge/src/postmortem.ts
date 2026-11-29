@@ -169,7 +169,11 @@ export function parsePostmortemAnalysis(
     return { ok: false, error: "lessons must contain 1-4 items" };
   }
 
-  const knownVersions = new Set(facts.plans.map((plan) => plan.version));
+  const knownVersions = new Set(
+    facts.plans
+      .filter((plan) => plan.status === "rejected")
+      .map((plan) => plan.version),
+  );
   const wrongApproaches = Array.isArray(raw.wrongApproaches)
     ? raw.wrongApproaches
         .filter(
@@ -226,7 +230,10 @@ export function parsePostmortemAnalysis(
   };
 }
 
-export function buildPostmortemPrompt(facts: PostmortemFacts): string {
+export function buildPostmortemPrompt(
+  facts: PostmortemFacts,
+  opts: { worktreeMissing?: boolean } = {},
+): string {
   return [
     "你是 DevPilot 的复盘总结器。你只能依据下面的事实包写作。",
     "事实包（代码从数据库原样拼装）：",
@@ -239,6 +246,11 @@ export function buildPostmortemPrompt(facts: PostmortemFacts): string {
     "- 不得编造事实包中没有的文件、命令、测试结果；不确定就写「未验证」。",
     "- lessons 输出 1-4 条具体、可复用的经验，不要泛泛而谈。",
     "- summary 不超过 120 字，用于错题本列表。",
+    ...(opts.worktreeMissing
+      ? [
+          "- 当前工作区可能已不含本次改动，代码上下文仅供参考；以事实包中的 diff 为最终依据。",
+        ]
+      : []),
   ].join("\n");
 }
 

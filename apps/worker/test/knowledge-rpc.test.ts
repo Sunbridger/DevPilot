@@ -82,6 +82,16 @@ describe("knowledge rpc", () => {
     expect(scheduledCount()).toBe(1);
   });
 
+  it("regenerates after the document is deleted", async () => {
+    const { jobs, rpc } = setup();
+    jobs.enqueue("t1", NOW);
+    const job = jobs.claimNext(NOW)!;
+    jobs.finish(job.id, NOW);
+
+    expect(await rpc.generate({ taskId: "t1" })).toEqual({ queued: true });
+    expect(jobs.getForTask("t1")?.state).toBe("pending");
+  });
+
   it("returns doc and job state for a task", async () => {
     const { jobs, rpc } = setup();
     jobs.enqueue("t1", NOW);

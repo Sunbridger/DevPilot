@@ -33,6 +33,7 @@ function setup(
     autoFixMinConfidence?: string;
     autoSummary?: boolean;
     memory?: MemoryProjection | null;
+    memoryThrows?: boolean;
   } = {},
 ) {
   const d = openDb(":memory:");
@@ -201,7 +202,10 @@ function setup(
       },
     },
     memory: {
-      materialize: async () => options.memory ?? null,
+      materialize: async () => {
+        if (options.memoryThrows) throw new Error("disk full");
+        return options.memory ?? null;
+      },
     },
     now: () => NOW,
     newId: (() => {
@@ -655,6 +659,18 @@ describe("task manager", () => {
     expect(plan.prompt).toContain("最多读 3 篇");
     expect(plan.readableDirs).toEqual(["/tmp/memory/p1"]);
     expect(plan.limits).toMatchObject({ maxTurns: 20, maxBudgetUsd: 1 });
+  });
+
+  it("continues planning when the memory projection fails", async () => {
+    const { tm, tasks, calls } = setup({ memoryThrows: true });
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+
+    expect((await tasks.get(task.id))!.status).toBe("PLAN_REVIEW");
+    const plan = calls.runAgent.find((call) => call.phase === "plan")!;
+    expect(plan.prompt).not.toContain("项目错题本");
+    expect(plan.readableDirs).toBeUndefined();
   });
 
   it("keeps the original budget and prompt when there is no memory", async () => {

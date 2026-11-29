@@ -46,13 +46,16 @@ export class PostmortemJobRepo {
     return res.changes === 1;
   }
 
-  /** 只允许失败作业重试；pending/running/done 保持原状。 */
+  /**
+   * 允许失败作业重试；也允许 done 作业重新生成（文档被用户删除后的唯一路径）。
+   * pending/running 保持原状。
+   */
   retry(taskId: string, now = Date.now()): boolean {
     const res = this.d.sqlite
       .prepare(
         `UPDATE postmortem_jobs
             SET state = 'pending', error = NULL, lease_until = NULL, updated_at = ?
-          WHERE task_id = ? AND state = 'failed'`,
+          WHERE task_id = ? AND state IN ('failed', 'done')`,
       )
       .run(now, taskId);
     return res.changes === 1;

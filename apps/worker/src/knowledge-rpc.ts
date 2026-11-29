@@ -41,12 +41,12 @@ export function createKnowledgeRpc(deps: KnowledgeRpcDeps) {
 
       const existing = deps.jobs.getForTask(args.taskId);
       if (existing) {
-        if (existing.state === "failed") {
+        if (existing.state === "failed" || existing.state === "done") {
           deps.jobs.retry(args.taskId, deps.now());
           deps.schedule();
           return { queued: true };
         }
-        return { queued: existing.state !== "done" };
+        return { queued: true };
       }
 
       const inserted = deps.jobs.enqueue(args.taskId, deps.now());

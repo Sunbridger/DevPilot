@@ -180,5 +180,6 @@ describe("postmortem runner", () => {
     await runner.runOnce();
 
     expect(agentCalls[0]?.cwd).toBe("/tmp/p1");
+    expect(agentCalls[0]?.prompt).toContain("可能已不含本次改动");
   });
 });

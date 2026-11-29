@@ -319,7 +319,17 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       .reverse()
       .find((approval) => approval.status === "rejected");
     const previousPlan = lastRejected ? compactPlan(lastRejected.payload) : "";
-    const memory = (await deps.memory?.materialize(task.projectId)) ?? null;
+    let memory: MemoryProjection | null = null;
+    try {
+      memory = (await deps.memory?.materialize(task.projectId)) ?? null;
+    } catch {
+      await deps.logs.append(
+        task.id,
+        "memory_materialize_failed",
+        {},
+        deps.now(),
+      );
+    }
     const result = await deps.agent.runAgent(
       {
         taskId: task.id,

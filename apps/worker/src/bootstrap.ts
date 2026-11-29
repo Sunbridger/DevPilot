@@ -55,6 +55,10 @@ import {
 import type { SentryConfig, TaskEvent, TaskNotification } from "@devpilot/shared";
 import { runAutofixSweep } from "./autofix.ts";
 import type { LatestReleaseResult } from "./autofix.ts";
+import {
+  createWorkerAgentRunner,
+  resolveClaudeExecutable,
+} from "./agent-runner.ts";
 import { mapIssue } from "./issue-queries.ts";
 import { createKnowledgeRpc } from "./knowledge-rpc.ts";
 import { createMemoryProjection } from "./memory-files.ts";
@@ -289,6 +293,12 @@ const logging = {
   },
 };
 
+const agentRunner = createWorkerAgentRunner({
+  runAgent,
+  executablePath: resolveClaudeExecutable(),
+  onVersion: (version) => setSetting(handle, "claude_cli_version", version),
+});
+
 const knowledgeStore = new KnowledgeStore(handle);
 const postmortemJobs = new PostmortemJobRepo(handle);
 const memoryProjection = createMemoryProjection({
@@ -303,7 +313,7 @@ const postmortemRunner = createPostmortemRunner({
   tasks,
   steps,
   approvals,
-  runAgent,
+  runAgent: agentRunner,
   worktreeRoot,
   now: () => Date.now(),
   addCost: (taskId, costUsd) => {
@@ -462,25 +472,7 @@ const manager = createTaskManager({
     commitAll,
   },
   agent: {
-    runAgent: async (req, onEvent) => {
-      // SDK 已打进 worker bundle，原生二进制路径必须显式给出
-      const claudeBin = join(
-        process.resourcesPath ?? "",
-        "app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude",
-      );
-      const executablePath =
-        process.env.DEV_PILOT_CLAUDE_BIN ??
-        (existsSync(claudeBin) ? claudeBin : undefined);
-      const request = req as Record<string, unknown>;
-      const result = await runAgent(
-        { ...request, executablePath } as never,
-        onEvent as never,
-      );
-      if (result.claudeCodeVersion) {
-        setSetting(handle, "claude_cli_version", result.claudeCodeVersion);
-      }
-      return result;
-    },
+    runAgent: agentRunner,
   },
   commands: { run: runProjectCommand },
   now: () => Date.now(),
