@@ -27,6 +27,7 @@ import { LogStream, agentLogEvents } from "./log-stream.tsx";
 import { VerifyCard } from "./verify-card.tsx";
 import { DiffView } from "./diff-view.tsx";
 import { MergeAction } from "./merge-dialog.tsx";
+import { PostmortemCard } from "./postmortem-card.tsx";
 import { currentStepIndex, eventsForStep } from "./step-model.ts";
 
 const ACTIVE = new Set([
@@ -287,6 +288,7 @@ function DoneStep({
         <section className="rounded-control border border-success/25 bg-success-soft px-4 py-3 text-label text-success">
           修复完成。可以查看下方改动，或复制 patch。
         </section>
+        <PostmortemCard taskId={task.id} />
         <MergeAction task={task} />
         <DiffView diff={task.diff} />
       </div>

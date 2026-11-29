@@ -380,6 +380,7 @@ export function ProjectPanel({
   const [autoFixMinSeverity, setAutoFixMinSeverity] = useState<Severity>("high");
   const [autoFixMaxQueued, setAutoFixMaxQueued] = useState(1);
   const [autoFixDailyBudgetCny, setAutoFixDailyBudgetCny] = useState(20);
+  const [autoSummary, setAutoSummary] = useState(false);
   const [saving, setSaving] = useState(false);
   const [picking, setPicking] = useState(false);
   const queryClient = useQueryClient();
@@ -418,6 +419,7 @@ export function ProjectPanel({
     setAutoFixMinSeverity(project?.autoFixMinSeverity ?? "high");
     setAutoFixMaxQueued(project?.autoFixMaxQueued ?? 1);
     setAutoFixDailyBudgetCny(project?.autoFixDailyBudgetCny ?? 20);
+    setAutoSummary(project?.autoSummary ?? false);
   }, [project?.id]);
 
   const hasDataSource = Boolean(dataSource);
@@ -536,6 +538,7 @@ export function ProjectPanel({
           autoFixMinSeverity,
           autoFixMaxQueued: Math.max(1, autoFixMaxQueued),
           autoFixDailyBudgetCny: Math.max(0, autoFixDailyBudgetCny),
+          autoSummary,
         });
         if (dsEnabled || dataSource) {
           if (dsEnabled && (!dsOrgSlug.trim() || !dsProjectSlug.trim())) {
@@ -564,6 +567,7 @@ export function ProjectPanel({
           autoFixMinSeverity,
           autoFixMaxQueued: Math.max(1, autoFixMaxQueued),
           autoFixDailyBudgetCny: Math.max(0, autoFixDailyBudgetCny),
+          autoSummary,
         });
         const created =
           updated.find((item) => item.path === path.trim()) ?? null;
@@ -808,6 +812,21 @@ export function ProjectPanel({
           </p>
         </div>
         ) : null}
+      </PanelSection>
+
+      <PanelSection
+        title="复盘"
+        description="修复成功后自动整理错题并与后续修复共享"
+        action={
+          <Switch checked={autoSummary} onCheckedChange={setAutoSummary} />
+        }
+      >
+        <PermissionRow
+          title="自动生成复盘草稿"
+          description="修复成功后自动生成；关闭后可在问题详情手动生成"
+          checked={autoSummary}
+          onCheckedChange={setAutoSummary}
+        />
       </PanelSection>
 
       {project ? (
