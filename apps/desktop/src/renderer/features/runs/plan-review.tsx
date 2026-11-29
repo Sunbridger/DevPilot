@@ -14,10 +14,8 @@ import { planGate } from "../../lib/plan-gate.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { timeAgo } from "../../lib/format.ts";
-import { Badge } from "../../components/ui/badge.tsx";
 import { Button } from "../../components/ui/button.tsx";
 import { Textarea } from "../../components/ui/field.tsx";
-import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Markdown } from "../../components/ui/markdown.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
 
@@ -94,24 +92,35 @@ export function PlanDetails({ plan }: { plan: FixPlan }) {
 
   return (
     <section className="overflow-hidden rounded-card border border-line bg-surface">
-      <header className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-2.5">
-        <FileText className="size-4 shrink-0 text-ink-3" />
-        <span className="text-label font-semibold text-ink">修复方案</span>
-        <Badge tone={confidence.tone}>{confidence.label}</Badge>
-        <span className="ml-auto font-mono text-caption text-ink-3 tabular">
-          {plan.files.length} 个拟改文件 · {plan.steps.length} 步
-        </span>
-        <IconButton
-          aria-label={collapsed ? "展开修复方案" : "收起修复方案"}
-          title={collapsed ? "展开修复方案" : "收起修复方案"}
+      <header className="border-b border-line-soft">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
           onClick={() => setCollapsed((value) => !value)}
+          className="flex w-full cursor-pointer flex-wrap items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
         >
+          <FileText className="size-4 shrink-0 text-ink-3" />
+          <span className="text-label font-semibold text-ink">修复方案</span>
+          <span
+            className={
+              confidence.tone === "success"
+                ? "rounded-full border border-success/25 bg-success-soft px-1.5 text-micro text-success"
+                : confidence.tone === "warning"
+                  ? "rounded-full border border-warning/25 bg-warning-soft px-1.5 text-micro text-warning"
+                  : "rounded-full border border-line bg-surface-selected px-1.5 text-micro text-ink-3"
+            }
+          >
+            {confidence.label}
+          </span>
+          <span className="ml-auto font-mono text-caption text-ink-3 tabular">
+            {plan.files.length} 个拟改文件 · {plan.steps.length} 步
+          </span>
           {collapsed ? (
-            <ChevronDown className="size-3.5" />
+            <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
           ) : (
-            <ChevronUp className="size-3.5" />
+            <ChevronUp className="size-3.5 shrink-0 text-ink-3" />
           )}
-        </IconButton>
+        </button>
       </header>
 
       {collapsed ? null : (
@@ -320,28 +329,29 @@ export function PlanDiscussion({
 
   return (
     <section className="overflow-hidden rounded-card border border-line bg-surface">
-      <header className="flex items-center gap-2 border-b border-line-soft px-4 py-2.5">
-        <MessageSquare className="size-4 shrink-0 text-ink-3" />
-        <span className="text-label font-semibold text-ink">方案讨论</span>
-        {history.length > 0 ? (
-          <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
-            {history.length} 条反馈
-          </span>
-        ) : null}
-        <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
-          {pending ? "评论会驳回并重新规划" : "历史审批反馈"}
-        </span>
-        <IconButton
-          aria-label={collapsed ? "展开方案讨论" : "收起方案讨论"}
-          title={collapsed ? "展开方案讨论" : "收起方案讨论"}
+      <header className="border-b border-line-soft">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
           onClick={() => setCollapsed((value) => !value)}
+          className="flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
         >
+          <MessageSquare className="size-4 shrink-0 text-ink-3" />
+          <span className="text-label font-semibold text-ink">方案讨论</span>
+          {history.length > 0 ? (
+            <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
+              {history.length}
+            </span>
+          ) : null}
+          <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
+            {pending ? "评论会驳回并重新规划" : "历史审批反馈"}
+          </span>
           {collapsed ? (
-            <ChevronDown className="size-3.5" />
+            <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
           ) : (
-            <ChevronUp className="size-3.5" />
+            <ChevronUp className="size-3.5 shrink-0 text-ink-3" />
           )}
-        </IconButton>
+        </button>
       </header>
 
       {collapsed ? null : (

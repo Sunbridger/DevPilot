@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, ChevronUp, ScrollText } from "lucide-react";
 import { cn } from "../../lib/utils.ts";
 import type { TaskEvent } from "../../lib/types.ts";
 
@@ -39,22 +39,39 @@ function promptsFromEvents(events: TaskEvent[]): PromptEntry[] {
 }
 
 export function PromptLogs({ events }: { events: TaskEvent[] }) {
+  const [open, setOpen] = useState(true);
   const entries = promptsFromEvents(events);
   if (entries.length === 0) return null;
 
   return (
-    <section className="overflow-hidden rounded-control border border-line-soft">
-      <div className="flex h-9 items-center gap-2 px-3">
-        <span className="text-caption font-medium text-ink-2">模型提示词</span>
-        <span className="font-mono text-caption text-ink-3 tabular">
-          {entries.length} 条
+    <section className="overflow-hidden rounded-card border border-line bg-surface">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
+      >
+        <ScrollText className="size-4 shrink-0 text-ink-3" />
+        <span className="text-label font-semibold text-ink">模型提示词</span>
+        <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
+          {entries.length}
         </span>
-      </div>
-      <div className="divide-y divide-line-soft border-t border-line-soft">
-        {entries.map((entry, index) => (
-          <PromptRow key={`${entry.phase}:${index}`} entry={entry} />
-        ))}
-      </div>
+        <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
+          每次模型调用
+        </span>
+        {open ? (
+          <ChevronUp className="size-3.5 shrink-0 text-ink-3" />
+        ) : (
+          <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
+        )}
+      </button>
+      {open ? (
+        <div className="divide-y divide-line-soft border-t border-line-soft">
+          {entries.map((entry, index) => (
+            <PromptRow key={`${entry.phase}:${index}`} entry={entry} />
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }

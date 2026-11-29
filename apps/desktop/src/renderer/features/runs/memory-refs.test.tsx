@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { TaskEvent } from "../../lib/types.ts";
 import {
   MemoryRefsCard,
@@ -55,6 +56,12 @@ describe("memory refs", () => {
     expect(screen.getByText("刷新未加锁")).toBeTruthy();
     expect(screen.getByText(/快照/)).toBeTruthy();
     expect(screen.getByText("pm_1.md")).toBeTruthy();
+  });
+
+  it("collapses from the header", async () => {
+    render(<MemoryRefsCard refs={docs} />);
+    await userEvent.click(screen.getByRole("button", { name: /参考复盘/ }));
+    expect(screen.queryByText("登录 401")).toBeNull();
   });
 
   it("renders nothing when the plan read no postmortem", () => {

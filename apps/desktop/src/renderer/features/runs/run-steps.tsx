@@ -382,12 +382,24 @@ function StepLogs({ events }: { events: TaskEvent[] }) {
 
   return (
     <>
-      <section className="overflow-hidden rounded-control border border-line-soft">
-        <div className="flex items-center gap-2 px-4 py-2.5">
+      <section className="overflow-hidden rounded-card border border-line bg-surface">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={open}
+          onClick={() => setOpen((value) => !value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              setOpen((value) => !value);
+            }
+          }}
+          className="flex cursor-pointer items-center gap-2 px-4 py-2.5 hover:bg-surface-hover"
+        >
           <Terminal className="size-4 shrink-0 text-ink-3" />
           <span className="text-label font-semibold text-ink">执行日志</span>
           <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
-            {visible.length} 条
+            {visible.length}
           </span>
           {errors > 0 ? (
             <span className="text-caption text-danger">{errors} 个错误</span>
@@ -396,21 +408,18 @@ function StepLogs({ events }: { events: TaskEvent[] }) {
             Agent 消息、工具调用与错误
           </span>
           <div className="flex shrink-0 items-center gap-1">
-            <IconButton
-              aria-label={open ? "收起执行日志" : "展开执行日志"}
-              title={open ? "收起执行日志" : "展开执行日志"}
-              onClick={() => setOpen((value) => !value)}
-            >
-              {open ? (
-                <ChevronUp className="size-3.5" />
-              ) : (
-                <ChevronDown className="size-3.5" />
-              )}
-            </IconButton>
+            {open ? (
+              <ChevronUp className="size-3.5 text-ink-3" />
+            ) : (
+              <ChevronDown className="size-3.5 text-ink-3" />
+            )}
             <IconButton
               aria-label="全屏查看执行日志"
               title="全屏查看"
-              onClick={() => setFull(true)}
+              onClick={(event) => {
+                event.stopPropagation();
+                setFull(true);
+              }}
             >
               <Maximize2 className="size-3.5" />
             </IconButton>

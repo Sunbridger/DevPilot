@@ -30,6 +30,12 @@ describe("prompt logs", () => {
     expect(screen.getByText(/问题：boom/)).toBeTruthy();
   });
 
+  it("collapses the whole module from its header", async () => {
+    render(<PromptLogs events={[event]} />);
+    await userEvent.click(screen.getByRole("button", { name: /模型提示词/ }));
+    expect(screen.queryByText("规划提示词")).toBeNull();
+  });
+
   it("renders nothing when there is no prompt event", () => {
     const { container } = render(<PromptLogs events={[]} />);
     expect(container.textContent).toBe("");

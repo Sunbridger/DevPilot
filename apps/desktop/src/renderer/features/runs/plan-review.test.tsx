@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { FixPlan } from "../../lib/types.ts";
 import { PlanDetails, PlanGateNotice } from "./plan-review.tsx";
 
@@ -42,6 +43,12 @@ describe("plan details", () => {
     render(<PlanGateNotice plan={plan} />);
     expect(screen.getByText("无法继续执行")).toBeTruthy();
     expect(screen.getByText(/重新修复/)).toBeTruthy();
+  });
+
+  it("collapses from the header, not only the arrow", async () => {
+    render(<PlanDetails plan={plan} />);
+    await userEvent.click(screen.getByRole("button", { name: /修复方案/ }));
+    expect(screen.queryByText("修复 401")).toBeNull();
   });
 
   it("renders an old plan without the new fields", () => {

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { BookOpen, ChevronDown, ChevronUp } from "lucide-react";
 import type { TaskEvent } from "../../lib/types.ts";
-import { IconButton } from "../../components/ui/icon-button.tsx";
 
 export interface MemoryRefSnapshot {
   fileName: string;
@@ -57,26 +56,27 @@ export function MemoryRefsCard({ refs }: { refs: MemoryRefSnapshot[] }) {
 
   return (
     <section className="overflow-hidden rounded-card border border-line bg-surface">
-      <header className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-2.5">
-        <BookOpen className="size-4 shrink-0 text-ink-3" />
-        <span className="text-label font-semibold text-ink">参考复盘</span>
-        <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
-          {refs.length}
-        </span>
-        <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
-          规划时注入的索引；已读取 / 仅索引都保留当时的快照
-        </span>
-        <IconButton
-          aria-label={collapsed ? "展开参考复盘" : "收起参考复盘"}
-          title={collapsed ? "展开参考复盘" : "收起参考复盘"}
+      <header className="border-b border-line-soft">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
           onClick={() => setCollapsed((value) => !value)}
+          className="flex w-full cursor-pointer flex-wrap items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
         >
+          <BookOpen className="size-4 shrink-0 text-ink-3" />
+          <span className="text-label font-semibold text-ink">参考复盘</span>
+          <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
+            {refs.length}
+          </span>
+          <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
+            规划时注入的索引；已读取 / 仅索引都保留当时的快照
+          </span>
           {collapsed ? (
-            <ChevronDown className="size-3.5" />
+            <ChevronDown className="size-3.5 shrink-0 text-ink-3" />
           ) : (
-            <ChevronUp className="size-3.5" />
+            <ChevronUp className="size-3.5 shrink-0 text-ink-3" />
           )}
-        </IconButton>
+        </button>
       </header>
 
       {collapsed ? null : (
