@@ -62,6 +62,17 @@ export const approvals = sqliteTable("approvals", {
   decidedBy: text("decided_by"),
 });
 
+export const postmortemJobs = sqliteTable("postmortem_jobs", {
+  id: text("id").primaryKey(),
+  taskId: text("task_id").notNull().unique(),
+  state: text("state").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  error: text("error"),
+  leaseUntil: integer("lease_until"),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
 export const taskLogs = sqliteTable("task_logs", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   taskId: text("task_id").notNull(),

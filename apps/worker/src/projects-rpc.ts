@@ -17,6 +17,7 @@ export interface ProjectUpdateArgs {
   autoFixMinSeverity?: string;
   autoFixMaxQueued?: number;
   autoFixDailyBudgetCny?: number;
+  autoSummary?: boolean;
 }
 
 export interface ProjectListRow {
@@ -36,6 +37,7 @@ export interface ProjectListRow {
   autoFixMaxQueued: number;
   autoFixDailyBudgetCny: number;
   autoFixEnabledAt: number | null;
+  autoSummary: boolean;
   autoFixQueued: number;
   autoFixSpentTodayCny: number;
   dataSource: {
@@ -122,6 +124,7 @@ export function updateProject(
               auto_fix_max_queued = COALESCE(?, auto_fix_max_queued),
               auto_fix_daily_budget_cny = COALESCE(?, auto_fix_daily_budget_cny),
               auto_fix_enabled_at = ?,
+              auto_summary = COALESCE(?, auto_summary),
               updated_at = ?
         WHERE id = ?`,
     )
@@ -144,6 +147,7 @@ export function updateProject(
       args.autoFixMaxQueued ?? null,
       args.autoFixDailyBudgetCny ?? null,
       enabledAt,
+      args.autoSummary === undefined ? null : args.autoSummary ? 1 : 0,
       now,
       args.id,
     );
@@ -160,7 +164,7 @@ export function listProjects(
               p.allow_bash, p.allow_network, p.use_worktree,
               p.auto_fix, p.auto_fix_require_approval, p.auto_fix_min_confidence,
               p.auto_fix_min_severity, p.auto_fix_max_queued,
-              p.auto_fix_daily_budget_cny, p.auto_fix_enabled_at,
+              p.auto_fix_daily_budget_cny, p.auto_fix_enabled_at, p.auto_summary,
               c.enabled AS ds_enabled, c.last_synced_at AS ds_last_synced_at,
               c.last_error AS ds_last_error, c.last_warning AS ds_last_warning
          FROM projects p
@@ -198,6 +202,7 @@ export function listProjects(
         row.auto_fix_enabled_at === null || row.auto_fix_enabled_at === undefined
           ? null
           : Number(row.auto_fix_enabled_at),
+      autoSummary: Boolean(row.auto_summary),
       autoFixQueued: queued.n,
       autoFixSpentTodayCny: spentTodayCny(db, id, now, model),
       dataSource:

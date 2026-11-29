@@ -19,6 +19,7 @@ export const projects = sqliteTable("projects", {
   autoFixMaxQueued: integer("auto_fix_max_queued").notNull().default(1),
   autoFixDailyBudgetCny: real("auto_fix_daily_budget_cny").notNull().default(20),
   autoFixEnabledAt: integer("auto_fix_enabled_at"),
+  autoSummary: integer("auto_summary").notNull().default(0),
   enabled: integer("enabled").notNull().default(1),
   createdAt: integer("created_at").notNull(),
   updatedAt: integer("updated_at").notNull(),

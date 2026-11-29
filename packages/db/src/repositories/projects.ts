@@ -19,6 +19,7 @@ export interface ProjectRow {
   autoFixMaxQueued?: number;
   autoFixDailyBudgetCny?: number;
   autoFixEnabledAt?: number | null;
+  autoSummary?: boolean;
   createdAt: number;
 }
 
@@ -33,8 +34,8 @@ export class ProjectRepo {
             allow_bash, allow_network, use_worktree,
             auto_fix, auto_fix_require_approval, auto_fix_min_confidence,
             auto_fix_min_severity, auto_fix_max_queued, auto_fix_daily_budget_cny,
-            auto_fix_enabled_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            auto_fix_enabled_at, auto_summary, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            path = excluded.path,
@@ -51,6 +52,7 @@ export class ProjectRepo {
            auto_fix_max_queued = excluded.auto_fix_max_queued,
            auto_fix_daily_budget_cny = excluded.auto_fix_daily_budget_cny,
            auto_fix_enabled_at = excluded.auto_fix_enabled_at,
+           auto_summary = excluded.auto_summary,
            updated_at = excluded.updated_at`,
       )
       .run(
@@ -70,6 +72,7 @@ export class ProjectRepo {
         project.autoFixMaxQueued ?? 1,
         project.autoFixDailyBudgetCny ?? 20,
         project.autoFixEnabledAt ?? null,
+        project.autoSummary === true ? 1 : 0,
         project.createdAt || now,
         now,
       );

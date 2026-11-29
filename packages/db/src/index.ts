@@ -9,6 +9,11 @@ export { ConnectorRepo } from "./repositories/connectors.ts";
 export type { ConnectorRecord, ConnectorRunResult } from "./repositories/connectors.ts";
 export { ProjectRepo } from "./repositories/projects.ts";
 export type { ProjectRow } from "./repositories/projects.ts";
+export { PostmortemJobRepo } from "./repositories/postmortem-jobs.ts";
+export type {
+  PostmortemJob,
+  PostmortemJobState,
+} from "./repositories/postmortem-jobs.ts";
 export { BindingRepo } from "./repositories/bindings.ts";
 export type { Binding, BindingSource } from "./repositories/bindings.ts";
 export { ApprovalRepo } from "./repositories/approvals.ts";
