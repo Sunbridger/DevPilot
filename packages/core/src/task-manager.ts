@@ -3,9 +3,11 @@ import { join } from "node:path";
 import { meetsConfidence } from "./autofix.ts";
 import { transition } from "./transition.ts";
 import { formatStackForPrompt } from "./issue.ts";
+import { compactPlan } from "./plan.ts";
 import type { TaskStatus, TaskStep } from "./status.ts";
 import type {
   Lease,
+  MemoryProjection,
   Result,
   TaskManager,
   TaskManagerDeps,
@@ -26,48 +28,6 @@ function sha(value: string): string {
 const FEEDBACK_MAX_ITEMS = 8;
 const FEEDBACK_MAX_CHARS = 1_500;
 const FEEDBACK_TOTAL_CHARS = 6_000;
-/** 上一版方案只带紧凑摘要，避免把完整 plan JSON 塞进 prompt。 */
-const PREVIOUS_PLAN_MAX_CHARS = 3_000;
-
-/** 把上一版方案压成可读文本：让 Agent 知道被驳回的是什么，而不是只看到评论。 */
-function compactPlan(payload: string): string {
-  try {
-    const plan = JSON.parse(payload) as Record<string, any>;
-    const rootCause = (plan.rootCause ?? {}) as Record<string, any>;
-    const evidence = Array.isArray(rootCause.evidence)
-      ? rootCause.evidence
-          .map((item: any) => `- ${item.file}:${item.line} ${item.why}`)
-          .join("\n")
-      : "";
-    const files = Array.isArray(plan.files)
-      ? plan.files.map((item: any) => `- ${item.path}: ${item.reason}`).join("\n")
-      : "";
-    const steps = Array.isArray(plan.steps)
-      ? plan.steps
-          .map((item: any) => `${item.order}. ${item.description}`)
-          .join("\n")
-      : "";
-    const testPlan = Array.isArray(plan.testPlan) ? plan.testPlan.join("；") : "";
-    const risks = Array.isArray(plan.risks) ? plan.risks.join("；") : "";
-
-    const text = [
-      `摘要：${String(plan.summary ?? "")}`,
-      `根因：${String(rootCause.statement ?? "")}`,
-      evidence ? `证据：\n${evidence}` : "",
-      files ? `拟改文件：\n${files}` : "",
-      steps ? `步骤：\n${steps}` : "",
-      testPlan ? `测试计划：${testPlan}` : "",
-      risks ? `风险：${risks}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
-    return text.length > PREVIOUS_PLAN_MAX_CHARS
-      ? `${text.slice(0, PREVIOUS_PLAN_MAX_CHARS)}…`
-      : text;
-  } catch {
-    return "";
-  }
-}
 
 function recentFeedback(
   history: Array<{ status: string; comment: string | null }>,
@@ -92,10 +52,27 @@ function recentFeedback(
   return picked;
 }
 
+function memorySection(memory: MemoryProjection | null): string {
+  if (!memory || memory.entries.length === 0) return "";
+  return [
+    "## 项目错题本（历史复盘，只读）",
+    `目录：${memory.dir}`,
+    "索引（最近更新的已启用复盘）：",
+    ...memory.entries.map(
+      (entry) =>
+        `- ${entry.fileName} | ${entry.title} | 涉及：${
+          entry.tags.length ? entry.tags.join(", ") : "（未记录）"
+        } | ${entry.summary}`,
+    ),
+    "规则：先判断哪些复盘与当前问题相关，相关时用 Read 打开对应文件，最多读 3 篇；历史方案可能已过时，只能作为线索，根因与改法必须用当前代码证据重新验证，不得照搬。",
+  ].join("\n");
+}
+
 function planPrompt(
   issue: { title: string; descriptionMd: string; stackTrace?: string | null } | null,
   feedback: string[] = [],
   previousPlan = "",
+  memory: MemoryProjection | null = null,
 ): string {
   const stack = formatStackForPrompt(issue?.stackTrace ?? null);
   return [
@@ -134,7 +111,10 @@ function planPrompt(
     "不要读取 node_modules、spikes、release。",
     "尽量在 4 个 turn 内产出计划，计划保持简短。",
     "不确定的内容标为低置信度，不要编造。",
-  ].join("\n");
+    memorySection(memory),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function normalizePlan(
@@ -339,14 +319,20 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       .reverse()
       .find((approval) => approval.status === "rejected");
     const previousPlan = lastRejected ? compactPlan(lastRejected.payload) : "";
+    const memory = (await deps.memory?.materialize(task.projectId)) ?? null;
     const result = await deps.agent.runAgent(
       {
         taskId: task.id,
         phase: "plan",
         cwd: worktreePath,
-        prompt: planPrompt(issue, feedback, previousPlan),
-        limits: { maxTurns: 16, maxBudgetUsd: 0.75, timeoutMs: 10 * 60_000 },
+        prompt: planPrompt(issue, feedback, previousPlan, memory),
+        limits: {
+          maxTurns: memory ? 20 : 16,
+          maxBudgetUsd: memory ? 1 : 0.75,
+          timeoutMs: 10 * 60_000,
+        },
         outputSchema: deps.fixPlanSchema,
+        readableDirs: memory ? [memory.dir] : undefined,
         permissions,
         signal: controllers.get(task.id)?.signal,
       },
@@ -558,6 +544,19 @@ export function createTaskManager(deps: TaskManagerDeps): TaskManager {
       );
     }
     await move(task, lease, "COMPLETED", "WRITE_REPORT");
+
+    if (project.autoSummary) {
+      try {
+        await deps.postmortems?.enqueue(task.id);
+      } catch {
+        await deps.logs.append(
+          task.id,
+          "postmortem_enqueue_failed",
+          {},
+          deps.now(),
+        );
+      }
+    }
   }
 
   async function executePhase(task: TaskView, lease: Lease): Promise<void> {

@@ -155,6 +155,27 @@ export interface ProjectView {
   autoFix?: boolean;
   autoFixRequireApproval?: boolean;
   autoFixMinConfidence?: string;
+  autoSummary?: boolean;
+}
+
+export interface PostmortemEnqueuePort {
+  enqueue(taskId: string): Promise<void>;
+}
+
+export interface MemoryEntry {
+  fileName: string;
+  title: string;
+  summary: string;
+  tags: string[];
+}
+
+export interface MemoryProjection {
+  dir: string;
+  entries: MemoryEntry[];
+}
+
+export interface MemoryPort {
+  materialize(projectId: string): Promise<MemoryProjection | null>;
 }
 
 export interface IssueView {
@@ -197,6 +218,7 @@ export interface AgentPort {
       prompt: string;
       limits: { maxTurns: number; maxBudgetUsd: number; timeoutMs: number };
       outputSchema?: object;
+      readableDirs?: string[];
       permissions?: { allowBash: boolean; allowNetwork: boolean };
       signal?: AbortSignal;
     },
@@ -225,6 +247,8 @@ export interface TaskManagerDeps {
   approvals: ApprovalStore;
   logs: LogStore;
   notifier?: TaskNotifier;
+  postmortems?: PostmortemEnqueuePort;
+  memory?: MemoryPort;
   projects: { get(id: string): Promise<ProjectView | null> };
   issues: { get(id: string): Promise<IssueView | null> };
   git: GitPort;

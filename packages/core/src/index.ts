@@ -28,6 +28,7 @@ export type {
   AutofixProjectRow,
   AutofixSkipReason,
 } from "./autofix.ts";
+export { compactPlan } from "./plan.ts";
 export { createTaskManager } from "./task-manager.ts";
 export type {
   AgentPort,
@@ -37,6 +38,10 @@ export type {
   IssueView,
   Lease,
   LogStore,
+  MemoryEntry,
+  MemoryPort,
+  MemoryProjection,
+  PostmortemEnqueuePort,
   ProjectView,
   Result,
   StepStore,

@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from "vitest";
 import { openDb, TaskRepo, StepRepo } from "@devpilot/db";
 import { ApprovalRepo, LogRepo } from "@devpilot/db";
 import { createTaskManager } from "../src/task-manager.ts";
+import type { MemoryProjection } from "../src/ports.ts";
 
 const NOW = 1_760_000_000_000;
 
@@ -30,6 +31,8 @@ function setup(
     allowNetwork?: boolean;
     autoFixRequireApproval?: boolean;
     autoFixMinConfidence?: string;
+    autoSummary?: boolean;
+    memory?: MemoryProjection | null;
   } = {},
 ) {
   const d = openDb(":memory:");
@@ -59,7 +62,10 @@ function setup(
       cwd: string;
       prompt: string;
       permissions?: { allowBash: boolean; allowNetwork: boolean };
+      limits: { maxTurns: number; maxBudgetUsd: number; timeoutMs: number };
+      readableDirs?: string[];
     }>,
+    enqueued: [] as string[],
     commands: [] as string[],
     collectPatch: [] as Array<{ baseTree: string; path: string }>,
     commitAll: [] as string[],
@@ -115,12 +121,16 @@ function setup(
       cwd: string;
       prompt: string;
       permissions?: { allowBash: boolean; allowNetwork: boolean };
+      limits: { maxTurns: number; maxBudgetUsd: number; timeoutMs: number };
+      readableDirs?: string[];
     }) => {
       calls.runAgent.push({
         phase: req.phase,
         cwd: req.cwd,
         prompt: req.prompt,
         permissions: req.permissions,
+        limits: req.limits,
+        readableDirs: req.readableDirs,
       });
       if (options.agentDelayMs) {
         await new Promise((r) => setTimeout(r, options.agentDelayMs));
@@ -152,6 +162,7 @@ function setup(
       autoFix: true,
       autoFixRequireApproval: options.autoFixRequireApproval ?? true,
       autoFixMinConfidence: options.autoFixMinConfidence ?? "medium",
+      autoSummary: options.autoSummary ?? false,
     }),
   };
   const issues = {
@@ -184,6 +195,14 @@ function setup(
     git: git as never,
     agent: agent as never,
     commands,
+    postmortems: {
+      enqueue: async (taskId) => {
+        calls.enqueued.push(taskId);
+      },
+    },
+    memory: {
+      materialize: async () => options.memory ?? null,
+    },
     now: () => NOW,
     newId: (() => {
       let n = 0;
@@ -590,5 +609,62 @@ describe("task manager", () => {
 
     expect((await tasks.get(task.id))!.status).toBe("FAILED");
     expect(calls.runAgent.filter((call) => call.phase === "execute")).toHaveLength(1);
+  });
+
+  it("enqueues a postmortem after a manual task completes", async () => {
+    const { tm, tasks, approvals, calls } = setup({ autoSummary: true });
+    const taskId = await toPlanReview(tm);
+    const approval = await approvals.getPending(taskId);
+    await tm.approvePlan(taskId, approval!.id);
+    await tm.runOnce(taskId);
+
+    expect((await tasks.get(taskId))!.status).toBe("COMPLETED");
+    expect(calls.enqueued).toEqual([taskId]);
+  });
+
+  it("does not enqueue when the project has auto summary off", async () => {
+    const { tm, tasks, approvals, calls } = setup({ autoSummary: false });
+    const taskId = await toPlanReview(tm);
+    const approval = await approvals.getPending(taskId);
+    await tm.approvePlan(taskId, approval!.id);
+    await tm.runOnce(taskId);
+
+    expect((await tasks.get(taskId))!.status).toBe("COMPLETED");
+    expect(calls.enqueued).toEqual([]);
+  });
+
+  it("injects the memory index into the plan prompt and raises the budget", async () => {
+    const memory = {
+      dir: "/tmp/memory/p1",
+      entries: [
+        {
+          fileName: "pm_1.md",
+          title: "登录 401",
+          summary: "刷新未加锁",
+          tags: ["src/auth.ts"],
+        },
+      ],
+    };
+    const { tm, calls } = setup({ memory });
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+    const plan = calls.runAgent.find((call) => call.phase === "plan")!;
+    expect(plan.prompt).toContain("项目错题本");
+    expect(plan.prompt).toContain("pm_1.md");
+    expect(plan.prompt).toContain("最多读 3 篇");
+    expect(plan.readableDirs).toEqual(["/tmp/memory/p1"]);
+    expect(plan.limits).toMatchObject({ maxTurns: 20, maxBudgetUsd: 1 });
+  });
+
+  it("keeps the original budget and prompt when there is no memory", async () => {
+    const { tm, calls } = setup({ memory: null });
+    const task = await tm.enqueue({ issueId: "i1", projectId: "p1" });
+    await tm.runOnce(task.id);
+    await tm.runOnce(task.id);
+    const plan = calls.runAgent.find((call) => call.phase === "plan")!;
+    expect(plan.prompt).not.toContain("项目错题本");
+    expect(plan.readableDirs).toBeUndefined();
+    expect(plan.limits).toMatchObject({ maxTurns: 16, maxBudgetUsd: 0.75 });
   });
 });
