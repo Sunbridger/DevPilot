@@ -26,13 +26,13 @@ function row(overrides: Partial<PostmortemSummary>): PostmortemSummary {
     issueTitle: "登录失败率突增",
     taskId: "t1",
     rootCauseConfidence: "verified",
-    kind: "postmortem",
     sourceIds: [],
     pinned: false,
     tags: ["src/auth.ts"],
     createdAt: 1,
     updatedAt: 2,
     ...overrides,
+    kind: overrides.kind ?? "postmortem",
   };
 }
 

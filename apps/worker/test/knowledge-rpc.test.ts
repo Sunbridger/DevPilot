@@ -145,6 +145,44 @@ describe("knowledge rpc", () => {
     expect(store.get("pm_1")?.supersededBy).toBe("topic_1");
   });
 
+  it("restores sources when a topic is deleted", async () => {
+    const { store, rpc } = setup();
+    await store.save(
+      {
+        id: "pm_1",
+        projectId: "p1",
+        title: "one",
+        summary: "s",
+        contentMd: "c",
+        kind: "postmortem",
+        status: "approved",
+        tags: [],
+        rootCauseConfidence: "verified",
+      },
+      NOW,
+    );
+    await store.save(
+      {
+        id: "topic_1",
+        projectId: "p1",
+        title: "topic",
+        summary: "summary",
+        contentMd: "topic content",
+        kind: "topic",
+        status: "draft",
+        tags: [],
+        rootCauseConfidence: "suspected",
+        sourceIds: ["pm_1"],
+      },
+      NOW,
+    );
+    await rpc.setStatus({ id: "topic_1", status: "approved" });
+
+    expect(await rpc.remove({ id: "topic_1" })).toEqual({ ok: true });
+    expect(store.get("pm_1")?.supersededBy).toBeNull();
+    expect(store.listMemory("p1").map((doc) => doc.id)).toEqual(["pm_1"]);
+  });
+
   it("returns doc and job state for a task", async () => {
     const { jobs, rpc } = setup();
     jobs.enqueue("t1", NOW);

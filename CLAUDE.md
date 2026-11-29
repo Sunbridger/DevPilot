@@ -53,7 +53,8 @@ Worker --event 行--> Main --devpilot:event--> Renderer（React Query 失效、�
 - 自动修复：项目开启 `auto_fix` 后，worker 每轮 tick 先跑 sweep，把「该问题从未建过任务、仍 open、达到严重度阈值、在 `auto_fix_enabled_at` 之后仍出现」的问题自动入队。基线只能是 Sentry release 的 commit（release → `lastCommit.id` → 本地 `rev-parse`，缺失时按 SHA fetch 一次）；解析失败停止并写 `autofix_blocked`（`release_missing` / `release_forbidden` / `commit_missing`），绝不回落默认分支。
 - 自动任务才适用「关闭审批」：进 `PLAN_REVIEW` 后立即内部批准（`approvals.decided_by='auto'`），plan confidence 低于项目阈值则停留等人工。手工任务永远需要审批。`auto_fix` 强制 `use_worktree=1`；预算按人民币、任务 `created_at` 归本地日历日，换算逻辑在 `packages/shared/src/cost.ts`。
 - 取消：QUEUED/PLAN_REVIEW 立即取消；运行中写 `cancel_requested_at`，在下一个步骤边界生效（首版不硬杀 Agent）。
-- 复盘：任务进入 COMPLETED 后，项目开启 `auto_summary` 则自动入队 `postmortem_jobs`（独立 5 秒轮询、10 分钟租约、全局并发 1）；关闭时用户在问题详情手动生成/重试。第三个只读 Agent 只写叙述段，事实由 DB 拼装；产物为 `draft`，确认后变 `approved` 才物化到 `<userData>/memory/<projectId>/*.md`，规划时以索引注入 Plan prompt，由 Agent 用 Read 按需查阅。复盘不改变任务状态。
+- 复盘：任务进入 COMPLETED 后，项目开启 `auto_summary` 则自动入队 `postmortem_jobs`（独立 5 秒轮询、10 分钟租约、全局并发 1）；关闭时用户在问题详情手动生成/重试。第三个只读 Agent 只写叙述段，事实由 DB 拼装；产物为 `draft`，确认后变 `approved` 才物化到 `<userData>/memory/<projectId>/`，规划时注入 `MEMORY.md` 内容，由 Agent 用 Read 按需查阅。复盘不改变任务状态。
+- 记忆整理：approved 复盘未合并 ≥20 篇、或距上次整理新增 ≥8 篇时自动入队 `memory_compaction_jobs`，也可在复盘页手动「整理项目记忆」。整理 Agent 把 ≥3 篇同模块复盘合并成 `kind='topic'` 的 `draft`；确认后来源复盘写 `superseded_by` 并退出索引，停用/删除主题会恢复来源。原始复盘永不删除。
 - 同一 issue 只允许一个活跃任务（DB 部分唯一索引）；`tasks.enqueue` 幂等，返回已有任务 ID。
 - Worktree 是项目级开关，默认关闭。关闭时 Agent 直接在项目工作区运行，baseline/diff 仍用临时 `GIT_INDEX_FILE` 采集；开启时使用 `<userData>/worktrees/<taskId>`、分支 `devpilot/<taskId 前 8 位>`，基线是项目 `default_branch`，创建后 `worktree lock`。Diff 只含 Agent 在 baseline 之后的改动。
 - 完成后合并（仅 COMPLETED，状态机不变）：`tasks.mergeTargets` 列出目标分支与脏状态，`tasks.merge` 把 `devpilot/<taskId 前 8 位>` 合并进用户选的分支。实现分两层：`packages/git/src/merge.ts` 纯 git 原语，`apps/worker/src/task-merge.ts` 负责校验、错误码、记录与清理。目标分支被主工作区 checkout 时就地合并，工作区脏返回 `DIRTY_TREE`；否则在临时 worktree 合并后删除。冲突返回 `CONFLICT:<files>` 并 `merge --abort`；同项目合并用进程内串行锁。worktree 里遗留的改动先提交到任务分支，避免清理时丢失。结果写入 `agent_tasks.merged_at/merge_commit/merged_branch`；可选回收 worktree 与任务分支，删除失败只附 warning。
@@ -89,7 +90,7 @@ main 只拦截 `app.info`、`app.pickDirectory`、`app.pendingIssue`、`app.reve
 | `packages/git` | git CLI 封装：worktree、baseline、project 注册 |
 | `packages/shared` | IPC/Zod、RPC 帧、派生阶段 `stageOf` |
 | `packages/connectors` | Sentry HTTP 客户端、归一化与轮询调度；每个项目可配一个 Sentry 数据源 |
-| `packages/knowledge` | 复盘事实包 / Markdown 渲染 / 存储与检索；复盘作业与物化在 worker |
+| `packages/knowledge` | 复盘事实包 / 渲染 / 记忆索引 / 主题整理校验；作业与物化在 worker |
 | `apps/worker` | 装配所有包 + RPC + tick 调度 |
 | `apps/desktop` | Electron main / preload / renderer |
 
@@ -124,6 +125,7 @@ main 只拦截 `app.info`、`app.pickDirectory`、`app.pendingIssue`、`app.reve
 - Agent 权限是项目级配置（Bash/联网/Worktree），不要重新引入 OS 沙箱。
 - Agent 不 commit/push/merge/checkout 用户分支，只在任务 worktree 内工作；**用户**可在任务完成后显式触发「合并到分支」（worker 执行本地 `git merge --no-ff`，不 push、不切换当前分支、不开 PR）。目标分支被主工作区 checkout 时要求工作区干净；否则在临时 worktree 里合并。冲突自动 `merge --abort` 回滚。
 - 复盘不改变任务状态；`draft` / `archived` 永不进入规划索引；复盘 Agent 只读（Read/Grep/Glob），Plan 阶段放行的内存目录只读。
+- 记忆投影结构固定为 `MEMORY.md` + `topics/` + `postmortems/`；索引硬上限：主题 10 条、原始复盘 20 条、总字数 ≤2800；主题记忆永远排在原始复盘之前。
 - 时间戳统一 epoch ms INTEGER；SQLite WAL + `busy_timeout=5000`。
 - 测试运行方式不要改成系统 Node（ABI 原因见上）。
 - 首次启动会种入示例项目/问题/demo-repo（`app_settings.demo_seeded`），设置页可一键移除且不再自动种入。
