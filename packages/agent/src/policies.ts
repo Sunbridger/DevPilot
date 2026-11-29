@@ -6,6 +6,8 @@ const SETTING_SOURCES = ["user", "project", "local"] as const;
 
 export interface PlanPolicyContext {
   cwd: string;
+  /** 额外只读目录（错题本投影）；只放开读，不放开写 */
+  readableDirs?: string[];
 }
 
 export interface ExecutePolicyContext {
@@ -20,6 +22,38 @@ export interface ExecutePolicyContext {
  * 这不是提示词约束，而是能力层约束。
  */
 export function buildPlanOptions(ctx: PlanPolicyContext): Options {
+  const readableDirs = (ctx.readableDirs ?? []).filter(Boolean);
+  return {
+    cwd: ctx.cwd,
+    permissionMode: "dontAsk",
+    tools: ["Read", "Grep", "Glob"],
+    disallowedTools: ["Bash", "Write", "Edit", "NotebookEdit"],
+    allowedTools: ["Read", "Grep", "Glob"],
+    settingSources: [...SETTING_SOURCES],
+    hooks: buildGuardHooks(
+      ctx.cwd,
+      readableDirs.length > 0 ? { allowedRoots: readableDirs } : {},
+    ) as unknown as Options["hooks"],
+    maxTurns: 8,
+    maxBudgetUsd: 0.5,
+    ...(readableDirs.length > 0
+      ? { additionalDirectories: readableDirs }
+      : {}),
+    settings: {
+      permissions: {
+        blockReadsOutsideWorkingDirectories: true,
+        blockWritesOutsideWorkingDirectories: true,
+        ...(readableDirs.length > 0
+          ? { blockReadsExemptPaths: readableDirs }
+          : {}),
+        deny: [],
+      },
+    } as unknown as Options["settings"],
+  };
+}
+
+/** 复盘总结阶段：只读，tool surface 与 Plan 相同。 */
+export function buildSummaryOptions(ctx: { cwd: string }): Options {
   return {
     cwd: ctx.cwd,
     permissionMode: "dontAsk",

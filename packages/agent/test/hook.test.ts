@@ -18,6 +18,34 @@ const ctx = (toolName: string, toolInput: Record<string, unknown>) => ({
 });
 
 describe("pre-tool hook", () => {
+  it("allows reads under an explicit root but still denies other outsiders", async () => {
+    const memory = mkdtempSync(join(tmpdir(), "gu-mem-"));
+    const outside = mkdtempSync(join(tmpdir(), "gu-out-"));
+    writeFileSync(join(memory, "a.md"), "x");
+    writeFileSync(join(outside, "b.md"), "y");
+
+    await expect(
+      evaluateToolCall(
+        {
+          toolName: "Read",
+          toolInput: { file_path: join(memory, "a.md") },
+          cwd: root,
+        },
+        { allowedRoots: [memory] },
+      ),
+    ).resolves.toEqual({ decision: "allow" });
+
+    const denied = await evaluateToolCall(
+      {
+        toolName: "Read",
+        toolInput: { file_path: join(outside, "b.md") },
+        cwd: root,
+      },
+      { allowedRoots: [memory] },
+    );
+    expect(denied.decision).toBe("deny");
+  });
+
   it("denies a git command that mutates refs", async () => {
     const d = await evaluateToolCall(ctx("Bash", { command: "git branch evil" }));
     expect(d).toMatchObject({ decision: "deny" });

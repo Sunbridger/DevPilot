@@ -73,3 +73,21 @@ export async function assertInsideWorktree(
     throw new PathEscapeError(realRoot, realTarget);
   }
 }
+
+/** 任一允许根目录通过即可；全部失败时抛出第一个错误。 */
+export async function assertInsideAnyRoot(
+  roots: string[],
+  target: string,
+): Promise<void> {
+  let failure: unknown = null;
+  for (const root of roots) {
+    try {
+      await assertInsideWorktree(root, target);
+      return;
+    } catch (err) {
+      if (failure === null) failure = err;
+    }
+  }
+  if (failure instanceof Error) throw failure;
+  throw new PathEscapeError(roots[0] ?? "", target);
+}

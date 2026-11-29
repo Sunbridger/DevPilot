@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { buildExecuteOptions, buildPlanOptions } from "../src/policies.ts";
+import {
+  buildExecuteOptions,
+  buildPlanOptions,
+  buildSummaryOptions,
+} from "../src/policies.ts";
 
 describe("agent tool policies", () => {
   it("gives the plan phase no shell and no write tools", () => {
@@ -43,6 +47,34 @@ describe("agent tool policies", () => {
       const hooks = o.hooks as { PreToolUse?: unknown[] } | undefined;
       expect(hooks?.PreToolUse).toHaveLength(1);
     }
+  });
+
+  it("gives the summary phase the same read-only tool surface as plan", () => {
+    const o = buildSummaryOptions({ cwd: "/tmp/wt" });
+    expect(o.tools).toEqual(["Read", "Grep", "Glob"]);
+    expect(o.disallowedTools).toEqual([
+      "Bash",
+      "Write",
+      "Edit",
+      "NotebookEdit",
+    ]);
+    expect(o.permissionMode).toBe("dontAsk");
+  });
+
+  it("lets plan read the memory directory without widening writes", () => {
+    const o = buildPlanOptions({
+      cwd: "/tmp/wt",
+      readableDirs: ["/tmp/memory"],
+    });
+    const settings = o.settings as any;
+    expect(o.additionalDirectories).toEqual(["/tmp/memory"]);
+    expect(settings.permissions.blockReadsExemptPaths).toEqual([
+      "/tmp/memory",
+    ]);
+    expect(settings.permissions.blockWritesOutsideWorkingDirectories).toBe(
+      true,
+    );
+    expect(settings.permissions.additionalDirectories).toBeUndefined();
   });
 
   it("never enables bypassPermissions", () => {

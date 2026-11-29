@@ -1,4 +1,4 @@
-export type AgentPhase = "plan" | "execute" | "review";
+export type AgentPhase = "plan" | "execute" | "review" | "summary";
 
 export interface AgentLimits {
   maxTurns: number;
@@ -13,6 +13,8 @@ export interface AgentRunRequest {
   prompt: string;
   limits: AgentLimits;
   outputSchema?: object;
+  /** Plan 阶段额外只读目录（错题本投影） */
+  readableDirs?: string[];
   /** 项目级权限；缺省为允许 Bash、允许联网 */
   permissions?: { allowBash: boolean; allowNetwork: boolean };
   /** 打包后必须显式指向 asar 之外的 CLI 二进制 */

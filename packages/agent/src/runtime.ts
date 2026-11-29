@@ -1,7 +1,11 @@
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import { toAgentEvents } from "./messages.ts";
-import { buildExecuteOptions, buildPlanOptions } from "./policies.ts";
+import {
+  buildExecuteOptions,
+  buildPlanOptions,
+  buildSummaryOptions,
+} from "./policies.ts";
 import type { AgentEvent, AgentRunRequest, AgentRunResult } from "./types.ts";
 
 /** blockReadsOutsideWorkingDirectories 需要 2.1.257；blockWrites 需要 2.1.314。取高者。 */
@@ -34,12 +38,14 @@ export async function runAgent(
 ): Promise<AgentRunResult> {
   const base =
     req.phase === "plan"
-      ? buildPlanOptions({ cwd: req.cwd })
-      : buildExecuteOptions({
-          cwd: req.cwd,
-          allowBash: req.permissions?.allowBash ?? true,
-          allowNetwork: req.permissions?.allowNetwork ?? true,
-        });
+      ? buildPlanOptions({ cwd: req.cwd, readableDirs: req.readableDirs })
+      : req.phase === "summary"
+        ? buildSummaryOptions({ cwd: req.cwd })
+        : buildExecuteOptions({
+            cwd: req.cwd,
+            allowBash: req.permissions?.allowBash ?? true,
+            allowNetwork: req.permissions?.allowNetwork ?? true,
+          });
 
   const controller = new AbortController();
   const options: Options = {

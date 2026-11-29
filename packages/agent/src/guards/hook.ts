@@ -1,4 +1,4 @@
-import { assertInsideWorktree } from "./path.ts";
+import { assertInsideAnyRoot } from "./path.ts";
 import { isReadOnlyGitCommand } from "./git.ts";
 
 export type GuardDecision =
@@ -23,6 +23,8 @@ export interface ToolCall {
 export interface GuardOptions {
   /** false 时尽力拦截常见联网命令；无沙箱后无法做到 OS 级强制 */
   allowNetwork?: boolean;
+  /** 额外允许读取的根目录（如错题本投影目录）；仍不允许写入 */
+  allowedRoots?: string[];
 }
 
 const NETWORK_PATTERNS = [
@@ -86,7 +88,10 @@ export async function evaluateToolCall(
     const path = call.toolInput.file_path ?? call.toolInput.path;
     if (typeof path === "string") {
       try {
-        await assertInsideWorktree(call.cwd, path);
+        await assertInsideAnyRoot(
+          [call.cwd, ...(options.allowedRoots ?? [])],
+          path,
+        );
       } catch {
         return { decision: "deny", reason: "path outside worktree" };
       }
