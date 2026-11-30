@@ -7,7 +7,8 @@ import { useProjectHealth, useProjects } from "../../lib/queries.ts";
 import { SOURCE_LABEL } from "../../lib/labels.ts";
 import { baselineLabel, mergedLabel } from "../../lib/baseline.ts";
 import { cn } from "../../lib/utils.ts";
-import { Button } from "../../components/ui/button.tsx";
+import { IconButton } from "../../components/ui/icon-button.tsx";
+import { Tooltip } from "../../components/ui/tooltip.tsx";
 import { Card, CardBody, SectionTitle } from "../../components/ui/card.tsx";
 
 export function PropertiesPanel({
@@ -47,7 +48,7 @@ export function PropertiesPanel({
                 <FolderKanban className="size-3.5 shrink-0 text-ink-3" />
                 <span className="truncate">
                   {issue.projectName ?? (
-                    <span className="text-warning">未绑定</span>
+                    <span className="text-warning-ink">未绑定</span>
                   )}
                 </span>
               </span>
@@ -75,7 +76,7 @@ export function PropertiesPanel({
               title="复制来源链接"
             >
               <span className="min-w-0 flex-1 truncate">{issue.sourceUrl}</span>
-              <Copy className="size-3 shrink-0" />
+              <Copy className="size-3.5 shrink-0" />
             </button>
           ) : null}
         </CardBody>
@@ -84,11 +85,30 @@ export function PropertiesPanel({
       {current ? (
         <Card>
           <CardBody className="flex flex-col gap-2.5">
-            <SectionTitle>{useWorktree ? "Worktree" : "工作区"}</SectionTitle>
+            <div className="flex items-center justify-between">
+              <SectionTitle>{useWorktree ? "Worktree" : "工作区"}</SectionTitle>
+              {merged ? null : (
+                <Tooltip
+                  content={useWorktree ? "在 Finder 打开 worktree" : "在 Finder 打开项目"}
+                  side="left"
+                >
+                  <IconButton
+                    aria-label={useWorktree ? "在 Finder 打开 worktree" : "在 Finder 打开项目"}
+                    onClick={() => {
+                      void call("app.revealWorktree", { taskId: current.id }).catch(
+                        (error) => toast.error(humanError(error)),
+                      );
+                    }}
+                  >
+                    <FolderOpen className="size-3.5" />
+                  </IconButton>
+                </Tooltip>
+              )}
+            </div>
             {merged ? (
               <div className="flex items-center justify-between gap-2 text-caption">
                 <span className="shrink-0 text-ink-3">状态</span>
-                <span className="min-w-0 truncate font-mono text-success">
+                <span className="min-w-0 truncate font-mono text-success-ink">
                   {merged}
                 </span>
               </div>
@@ -105,7 +125,7 @@ export function PropertiesPanel({
                   title="复制分支名"
                 >
                   <span className="truncate">{branch}</span>
-                  <Copy className="size-3 shrink-0" />
+                  <Copy className="size-3.5 shrink-0" />
                 </button>
               </div>
             )}
@@ -129,21 +149,7 @@ export function PropertiesPanel({
                 })}
               </span>
             </div>
-            {merged ? null : (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="justify-start"
-              onClick={() => {
-                void call("app.revealWorktree", { taskId: current.id }).catch(
-                  (error) => toast.error(humanError(error)),
-                );
-              }}
-            >
-              <FolderOpen className="size-3.5" />
-              {useWorktree ? "在 Finder 打开 worktree" : "在 Finder 打开项目"}
-            </Button>
-            )}
+
           </CardBody>
         </Card>
       ) : null}

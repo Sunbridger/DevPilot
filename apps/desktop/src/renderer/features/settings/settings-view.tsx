@@ -3,12 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   Bell,
-  Bot,
-  CircleDot,
-  Clock3,
   Copy,
   Cpu,
-  DollarSign,
   Info,
   Palette,
 } from "lucide-react";
@@ -49,10 +45,8 @@ export function SettingsView({ section = "notifications" }: { section?: string }
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 px-4">
-        <h1 className="text-title-sm font-semibold text-ink">设置</h1>
-        <span className="text-micro text-ink-3">/</span>
-        <span className="text-label text-ink-2">{active.label}</span>
+      <header className="flex h-13 shrink-0 items-center gap-2 px-6">
+        <h1 className="text-title font-medium text-ink">{active.label}</h1>
       </header>
 
       <div className="flex min-h-0 flex-1 gap-6 overflow-y-auto px-6 pb-8">
@@ -129,8 +123,8 @@ function NotificationsSection() {
           }
         />
       </div>
-      <p className="mt-3 text-micro text-ink-3">
-        同一任务同类提醒 60 秒内只弹一次。注意：这里只控制通知，不改变任务执行。
+      <p className="mt-3 text-caption text-ink-3">
+        同一任务同类提醒 60 秒内只弹一次。这里只控制通知，不改变任务执行。
       </p>
     </SectionCard>
   );
@@ -218,12 +212,12 @@ function ModelSection() {
             {saving ? <Spinner className="text-primary-foreground" /> : null}
             保存
           </Button>
-          <span className="text-micro text-ink-3">
+          <span className="text-caption text-ink-3">
             当前生效：{agent?.model ?? "—"} ·{" "}
             {agent?.provider === "custom" ? "自定义端点" : "Anthropic"}
           </span>
         </div>
-        <p className="text-micro text-ink-3">
+        <p className="text-caption text-ink-3">
           新的 Agent 会话生效，不需要重启应用。
         </p>
       </div>
@@ -234,7 +228,7 @@ function ModelSection() {
 function AppearanceSection() {
   const [theme, setTheme] = useTheme();
   return (
-    <SectionCard title="外观" description="浅色为默认，深色与系统主题同步切换。">
+    <SectionCard title="外观" description="默认浅色；可跟随系统或固定深色。">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-label text-ink">主题</p>
@@ -277,76 +271,64 @@ function StatsSection() {
       }
     >
       {isLoading ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <Skeleton key={index} className="h-[68px] w-full" />
-          ))}
+        <div className="flex flex-col gap-4">
+          <Skeleton className="h-16 w-40" />
+          <Skeleton className="h-12 w-full" />
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <StatCard
-            icon={<CircleDot className="size-3.5" />}
-            label="近 7 天运行"
-            value={stats ? String(stats.total) : "—"}
-          />
-          <StatCard
-            icon={<Bot className="size-3.5" />}
-            label="成功率"
-            value={
-              stats && stats.finished > 0
+        <div className="flex flex-col gap-4">
+          <div>
+            <p className="text-caption text-ink-3">近 7 天成功率</p>
+            <p className="mt-1 text-display font-medium text-ink tabular">
+              {stats && stats.finished > 0
                 ? percent(stats.succeeded / stats.finished)
-                : "—"
-            }
-          />
-          <StatCard
-            icon={<Clock3 className="size-3.5" />}
-            label="平均耗时"
-            value={duration(stats?.avgMs ?? null)}
-          />
-          <StatCard
-            icon={<DollarSign className="size-3.5" />}
-            label="总成本"
-            value={costText}
-            title={
-              costReliable
-                ? `按 1 USD = ${CNY_PER_USD} CNY 估算`
-                : "按 DeepSeek 官方定价估算（含峰谷价），以账单为准"
-            }
-          />
-          <StatCard
-            icon={<Cpu className="size-3.5" />}
-            label="Token 用量"
-            value={totalTokens > 0 ? formatTokens(totalTokens) : "—"}
-            title={
-              totalTokens > 0
-                ? `输入 ${formatTokens(stats?.tokens.input ?? 0)} · 输出 ${formatTokens(stats?.tokens.output ?? 0)} · 缓存读 ${formatTokens(stats?.tokens.cacheRead ?? 0)} · 缓存写 ${formatTokens(stats?.tokens.cacheCreation ?? 0)}`
-                : undefined
-            }
-          />
+                : "—"}
+            </p>
+            <p className="mt-0.5 text-caption text-ink-3 tabular">
+              完成 {stats?.finished ?? 0} 次 · 成功 {stats?.succeeded ?? 0} 次
+            </p>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-t border-line-soft pt-4 sm:grid-cols-4">
+            <Metric label="运行" value={stats ? String(stats.total) : "—"} />
+            <Metric label="平均耗时" value={duration(stats?.avgMs ?? null)} />
+            <Metric
+              label="总成本"
+              value={costText}
+              title={
+                costReliable
+                  ? `按 1 USD = ${CNY_PER_USD} CNY 估算`
+                  : "按 DeepSeek 官方定价估算（含峰谷价），以账单为准"
+              }
+            />
+            <Metric
+              label="Token 用量"
+              value={totalTokens > 0 ? formatTokens(totalTokens) : "—"}
+              title={
+                totalTokens > 0
+                  ? `输入 ${formatTokens(stats?.tokens.input ?? 0)} · 输出 ${formatTokens(stats?.tokens.output ?? 0)} · 缓存读 ${formatTokens(stats?.tokens.cacheRead ?? 0)} · 缓存写 ${formatTokens(stats?.tokens.cacheCreation ?? 0)}`
+                  : undefined
+              }
+            />
+          </dl>
         </div>
       )}
     </SectionCard>
   );
 }
 
-function StatCard({
-  icon,
+function Metric({
   label,
   value,
   title,
 }: {
-  icon: React.ReactNode;
   label: string;
   value: string;
   title?: string;
 }) {
   return (
-    <div title={title} className="rounded-lg border border-line bg-surface px-3 py-3">
-      <div className="flex items-center gap-1.5 text-micro text-ink-3">
-        {icon}
-        {label}
-      </div>
-      <p className="mt-1 text-title font-semibold text-ink tabular">{value}</p>
+    <div title={title}>
+      <dt className="text-caption text-ink-3">{label}</dt>
+      <dd className="mt-1 text-title-sm font-medium text-ink tabular">{value}</dd>
     </div>
   );
 }
@@ -418,7 +400,7 @@ function AboutSection() {
               {checking ? <Spinner className="text-primary-foreground" /> : null}
               检查更新
             </Button>
-            <span className="text-micro text-ink-3">
+            <span className="text-caption text-ink-3">
               当前版本 {info?.version ?? "—"}
             </span>
           </div>
@@ -439,20 +421,20 @@ function UpdateStatus({ result }: { result: UpdateCheckResult }) {
   }
   if (result.status === "up_to_date") {
     return (
-      <p className="text-caption text-success">
+      <p className="text-caption text-success-ink">
         已是最新版本 {result.current}。
       </p>
     );
   }
   if (result.status === "error") {
     return (
-      <p className="text-caption text-danger break-all">
+      <p className="text-caption text-danger-ink break-all">
         检查失败：{result.error ?? "未知错误"}
       </p>
     );
   }
   return (
-    <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
+    <div className="rounded-card border border-line bg-surface px-3 py-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-label font-medium text-ink">
           发现新版本 {result.latest}
@@ -492,7 +474,7 @@ function SettingRow({
     <div className="flex items-center justify-between gap-4 py-2.5">
       <div>
         <p className="text-label text-ink">{label}</p>
-        {hint ? <p className="text-micro text-ink-3">{hint}</p> : null}
+        {hint ? <p className="text-caption text-ink-3">{hint}</p> : null}
       </div>
       {control}
     </div>

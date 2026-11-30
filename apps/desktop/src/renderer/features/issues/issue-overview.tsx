@@ -32,11 +32,15 @@ interface StackMeta {
   request?: { url?: string; method?: string };
 }
 
-export function IssueOverview({ issue }: { issue: IssueDetail }) {
+export function IssueOverview({
+  issue,
+  bare = false,
+}: {
+  issue: IssueDetail;
+  bare?: boolean;
+}) {
   const stackTrace = issue.stackTrace;
-
-  return (
-    <Card>
+  const body = (
       <CardBody className="flex flex-col gap-3">
         <div className="max-w-[720px] text-body leading-6 text-ink-2">
           {issue.descriptionMd.trim() ? (
@@ -67,8 +71,8 @@ export function IssueOverview({ issue }: { issue: IssueDetail }) {
           </div>
         ) : null}
       </CardBody>
-    </Card>
   );
+  return bare ? body : <Card>{body}</Card>;
 }
 
 function StackTrace({ raw }: { raw: string }) {
@@ -93,7 +97,7 @@ function StackTrace({ raw }: { raw: string }) {
             className={cn(index > 0 && "border-t border-line-soft")}
           >
             <div className="flex flex-wrap items-baseline gap-x-2 px-4 py-2.5">
-              <span className="font-mono text-caption font-medium text-danger">
+              <span className="font-mono text-caption font-medium text-danger-ink">
                 {String(exception.type ?? "Exception")}
               </span>
               <span className="text-caption text-ink-2">
@@ -150,7 +154,7 @@ function FrameItem({
     <li className="overflow-hidden rounded-md border border-line-soft bg-app/60">
       <details open={defaultOpen} className="group/frame">
         <summary className="flex cursor-pointer list-none items-baseline gap-2 px-2.5 py-1.5 hover:bg-surface-hover/60">
-          <ChevronRight className="size-3 shrink-0 self-center text-ink-faint transition-transform group-open/frame:rotate-90" />
+          <ChevronRight className="size-3.5 shrink-0 self-center text-ink-faint transition-transform group-open/frame:rotate-90" />
           <span className="font-mono text-micro text-accent">{location}</span>
           <span className="min-w-0 truncate text-micro text-ink-3">{fn}</span>
           {frame.inApp ? (

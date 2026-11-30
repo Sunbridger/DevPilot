@@ -3,6 +3,7 @@ import type { TaskEvent, TaskStatus } from "../../lib/types.ts";
 import {
   currentStepIndex,
   eventsForStep,
+  showsFailure,
   stepElapsedMs,
   stepState,
 } from "./step-model.ts";
@@ -110,5 +111,21 @@ describe("run step model", () => {
     ]);
     expect(eventsForStep(events, 3)).toEqual([]);
     expect(eventsForStep(events, 4)).toEqual([]);
+  });
+});
+
+describe("failure visibility", () => {
+  it("shows the failure notice when the failed step is not pinned", () => {
+    expect(showsFailure("FAILED", null, 0)).toBe(true);
+    expect(showsFailure("FAILED", null, 2)).toBe(true);
+  });
+
+  it("hides the notice when another step is pinned", () => {
+    expect(showsFailure("FAILED", 2, 1)).toBe(false);
+    expect(showsFailure("FAILED", 1, 1)).toBe(true);
+  });
+
+  it("never shows the notice for a successful run", () => {
+    expect(showsFailure("COMPLETED", null, 4)).toBe(false);
   });
 });

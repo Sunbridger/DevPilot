@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, Trash2 } from "lucide-react";
+import { Layers, MoreHorizontal, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { navActions } from "../../app/navigation.ts";
 import { usePostmortems, useProjects } from "../../lib/queries.ts";
@@ -18,7 +18,9 @@ import { Input } from "../../components/ui/field.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
+import { Menu, MenuItem } from "../../components/ui/menu.tsx";
 import { ManualPostmortemDialog } from "./manual-postmortem-dialog.tsx";
+import { KnowledgeStatusBadge } from "./knowledge-status.tsx";
 
 const STATUS_TABS: Array<{ key: "all" | KnowledgeStatus; label: string }> = [
   { key: "all", label: "全部" },
@@ -26,18 +28,6 @@ const STATUS_TABS: Array<{ key: "all" | KnowledgeStatus; label: string }> = [
   { key: "draft", label: "草稿" },
   { key: "archived", label: "已停用" },
 ];
-
-const STATUS_LABEL: Record<KnowledgeStatus, string> = {
-  draft: "草稿",
-  approved: "已启用",
-  archived: "已停用",
-};
-
-const STATUS_DOT: Record<KnowledgeStatus, string> = {
-  draft: "bg-warning",
-  approved: "bg-success",
-  archived: "bg-ink-3",
-};
 
 export function PostmortemsView() {
   const [projectId, setProjectId] = useState("");
@@ -128,11 +118,9 @@ export function PostmortemsView() {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 px-4">
-        <h1 className="text-title-sm font-semibold text-ink">复盘</h1>
-        <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
-          {rows.length}
-        </span>
+      <header className="flex h-13 shrink-0 items-center gap-2 px-6">
+        <h1 className="text-title font-medium text-ink">复盘</h1>
+        <span className="text-caption text-ink-3 tabular">{rows.length} 篇</span>
         <div className="ml-auto flex items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" />
@@ -143,16 +131,6 @@ export function PostmortemsView() {
               className="w-48 pl-8"
             />
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!projectId || consolidating}
-            onClick={() => void consolidate()}
-            title={projectId ? "把重复的原始复盘合并成主题记忆" : "先选择一个项目"}
-          >
-            {consolidating ? <Spinner /> : null}
-            整理项目记忆
-          </Button>
           <Dropdown
             ariaLabel="按项目筛选"
             value={projectId}
@@ -160,6 +138,23 @@ export function PostmortemsView() {
             options={projectOptions}
             className="w-40"
           />
+          <Menu
+            align="end"
+            trigger={
+              <IconButton aria-label="复盘操作">
+                <MoreHorizontal className="size-4" />
+              </IconButton>
+            }
+          >
+            <MenuItem
+              disabled={!projectId || consolidating}
+              onClick={() => void consolidate()}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Layers className="size-3.5" /> 整理项目记忆
+              </span>
+            </MenuItem>
+          </Menu>
           <Button
             variant="primary"
             size="sm"
@@ -259,7 +254,7 @@ export function PostmortemsView() {
               disabled={deleting}
               onClick={() => void remove()}
             >
-              {deleting ? <Spinner /> : null}
+              {deleting ? <Spinner className="text-white" /> : null}
               删除
             </Button>
           </>
@@ -293,15 +288,10 @@ function PostmortemRow({
           navActions.navigate({ kind: "postmortem", id: row.id });
         }
       }}
-      className="group cursor-pointer outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover"
+      className="group cursor-pointer outline-none transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-inset"
     >
       <td className="border-b border-line-soft py-3 text-caption text-ink-2">
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className={cn("size-2 rounded-full", STATUS_DOT[row.status])}
-          />
-          {STATUS_LABEL[row.status]}
-        </span>
+        <KnowledgeStatusBadge status={row.status} variant="dot" />
       </td>
       <td className="max-w-0 border-b border-line-soft py-3 pr-4">
         <span className="block truncate text-body text-ink">{row.title}</span>

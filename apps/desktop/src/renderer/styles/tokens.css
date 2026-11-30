@@ -11,7 +11,7 @@
 
   --text: oklch(0.145 0.005 286);
   --text-2: oklch(0.44 0.012 286);
-  --text-3: oklch(0.56 0.012 286);
+  --text-3: oklch(0.54 0.012 286);
   --text-faint: oklch(0.67 0.01 286);
 
   --primary: oklch(0.21 0.006 286);
@@ -21,19 +21,22 @@
 
   --danger: oklch(0.58 0.22 25);
   --danger-soft: oklch(0.97 0.015 25);
+  --danger-ink: oklch(0.52 0.19 25);
   --warning: oklch(0.72 0.16 75);
   --warning-soft: oklch(0.97 0.03 75);
+  --warning-ink: oklch(0.52 0.13 75);
   --success: oklch(0.62 0.16 155);
   --success-soft: oklch(0.97 0.03 155);
+  --success-ink: oklch(0.5 0.12 155);
   --info: oklch(0.62 0.14 250);
   --agent: oklch(0.68 0.17 55);
-  --violet: oklch(0.58 0.18 300);
 
   --shadow-menu: 0 8px 24px rgb(15 23 42 / 0.08), 0 2px 6px rgb(15 23 42 / 0.05);
   --shadow-float: 0 16px 40px rgb(15 23 42 / 0.14), 0 3px 10px rgb(15 23 42 / 0.08);
 
   --card-radius: 12px;
   --control-radius: 8px;
+  --dialog-radius: 16px;
   --card-shadow: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.03);
   --raised-shadow:
     0 6px 16px rgb(15 23 42 / 0.07), 0 1px 3px rgb(15 23 42 / 0.05);
@@ -63,13 +66,15 @@
 
   --danger: oklch(0.70 0.19 25);
   --danger-soft: oklch(0.28 0.06 25);
+  --danger-ink: oklch(0.78 0.16 25);
   --warning: oklch(0.78 0.15 75);
   --warning-soft: oklch(0.30 0.05 75);
+  --warning-ink: oklch(0.82 0.13 75);
   --success: oklch(0.72 0.15 155);
   --success-soft: oklch(0.28 0.05 155);
+  --success-ink: oklch(0.80 0.12 155);
   --info: oklch(0.72 0.12 250);
   --agent: oklch(0.76 0.15 55);
-  --violet: oklch(0.72 0.16 300);
 
   --shadow-menu: 0 8px 24px rgb(0 0 0 / 0.35), 0 2px 6px rgb(0 0 0 / 0.25);
   --shadow-float: 0 16px 40px rgb(0 0 0 / 0.45), 0 3px 10px rgb(0 0 0 / 0.3);
@@ -96,13 +101,15 @@
   --color-accent-soft: var(--accent-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-success-ink: var(--success-ink);
   --color-info: var(--info);
   --color-agent: var(--agent);
-  --color-violet: var(--violet);
 
   --font-sans:
     "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI",
@@ -120,8 +127,6 @@
   --text-label--line-height: 18px;
   --text-body: 14px;
   --text-body--line-height: 20px;
-  --text-body-lg: 15px;
-  --text-body-lg--line-height: 22px;
   --text-title-sm: 16px;
   --text-title-sm--line-height: 24px;
   --text-title: 18px;
@@ -136,6 +141,7 @@
 
   --radius-card: var(--card-radius);
   --radius-control: var(--control-radius);
+  --radius-dialog: var(--dialog-radius);
   --shadow-card: var(--card-shadow);
   --shadow-raised: var(--raised-shadow);
   --spacing-section: var(--section-gap);

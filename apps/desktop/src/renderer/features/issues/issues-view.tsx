@@ -20,6 +20,8 @@ import type { DropdownOption } from "../../components/ui/dropdown.tsx";
 import { Input } from "../../components/ui/field.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
 import { EmptyState } from "../../components/ui/empty.tsx";
+import { IconButton } from "../../components/ui/icon-button.tsx";
+import { Tooltip } from "../../components/ui/tooltip.tsx";
 import { StatusIcon } from "../../components/ui/status-icon.tsx";
 import { SEVERITY_FILTER_OPTIONS } from "./severity-options.tsx";
 import { IssueList } from "./issue-list.tsx";
@@ -131,11 +133,8 @@ export function IssuesView({
 
   return (
     <section className="relative flex min-h-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 px-4">
-        <h1 className="text-title-sm font-semibold text-ink">{title}</h1>
-        <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
-          {issues?.length ?? 0}
-        </span>
+      <header className="flex h-13 shrink-0 items-center gap-2 px-6">
+        <h1 className="text-title font-medium text-ink">{title}</h1>
         <div className="ml-auto flex items-center gap-2">
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-ink-3" />
@@ -143,39 +142,18 @@ export function IssuesView({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="搜索标识或标题"
-              className="w-52 pl-8"
+              className="w-60 pl-8"
             />
           </div>
-          <Dropdown
-            ariaLabel="按项目筛选"
-            value={filter.projectId ?? ""}
-            onChange={(next) =>
-              onChange({ ...filter, projectId: next || undefined })
-            }
-            options={projectOptions}
-            className="w-36"
-          />
-          <Dropdown
-            ariaLabel="按严重度筛选"
-            value={severity}
-            onChange={(next) =>
-              onChange({ ...filter, severity: next || undefined })
-            }
-            options={SEVERITY_FILTER_OPTIONS}
-            className="w-32"
-          />
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={syncing}
-            onClick={() => void syncAll()}
-            title="同步所有已启用项目的数据源"
-          >
-            <RefreshCw
-              className={cn("size-3.5", syncing && "animate-spin")}
-            />
-            同步
-          </Button>
+          <Tooltip content="同步所有已启用项目的数据源" side="bottom">
+            <IconButton
+              aria-label="同步数据源"
+              disabled={syncing}
+              onClick={() => void syncAll()}
+            >
+              <RefreshCw className={cn("size-4", syncing && "animate-spin")} />
+            </IconButton>
+          </Tooltip>
         </div>
       </header>
 
@@ -212,6 +190,26 @@ export function IssuesView({
             </button>
           );
         })}
+        <div className="ml-auto flex shrink-0 items-center gap-2 pl-3">
+          <Dropdown
+            ariaLabel="按项目筛选"
+            value={filter.projectId ?? ""}
+            onChange={(next) =>
+              onChange({ ...filter, projectId: next || undefined })
+            }
+            options={projectOptions}
+            className="w-36"
+          />
+          <Dropdown
+            ariaLabel="按严重度筛选"
+            value={severity}
+            onChange={(next) =>
+              onChange({ ...filter, severity: next || undefined })
+            }
+            options={SEVERITY_FILTER_OPTIONS}
+            className="w-32"
+          />
+        </div>
       </div>
 
       {error ? (

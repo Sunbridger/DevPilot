@@ -198,16 +198,3 @@ export function useNav(): NavState {
 export function useRoute(): Route {
   return useNav().route;
 }
-
-const ROUTE_TITLES: Record<Route["kind"], string> = {
-  issues: "问题",
-  issue: "问题",
-  projects: "项目",
-  postmortems: "复盘",
-  postmortem: "复盘",
-  settings: "设置",
-};
-
-export function routeTitle(route: Route): string {
-  return ROUTE_TITLES[route.kind];
-}

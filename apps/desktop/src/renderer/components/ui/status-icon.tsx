@@ -3,11 +3,11 @@ import { cn } from "../../lib/utils.ts";
 
 const TONE: Record<IssueStage | "cancelled", string> = {
   todo: "text-ink-faint",
-  plan_review: "text-warning",
+  plan_review: "text-warning-ink",
   executing: "text-accent",
   verifying: "text-accent",
-  completed: "text-success",
-  failed: "text-danger",
+  completed: "text-success-ink",
+  failed: "text-danger-ink",
   cancelled: "text-ink-faint",
 };
 
@@ -61,26 +61,26 @@ export function StatusIcon({
       {shape === "executing" && (
         <>
           <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.35" />
-          <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </>
       )}
       {shape === "verifying" && (
         <>
           <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" opacity="0.35" />
-          <path d="M8 2a6 6 0 0 1 5.2 3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M8 2a6 6 0 0 1 5.2 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           <circle cx="8" cy="8" r="1.6" fill="currentColor" />
         </>
       )}
       {shape === "completed" && (
         <>
           <circle cx="8" cy="8" r="6.2" fill="currentColor" />
-          <path d="M5.2 8.1 7.1 10l3.8-4" fill="none" stroke="var(--surface)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M5.2 8.1 7.1 10l3.8-4" fill="none" stroke="var(--surface)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </>
       )}
       {shape === "failed" && (
         <>
           <circle cx="8" cy="8" r="6.2" fill="currentColor" />
-          <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="var(--surface)" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="var(--surface)" strokeWidth="1.5" strokeLinecap="round" />
         </>
       )}
       {shape === "cancelled" && (

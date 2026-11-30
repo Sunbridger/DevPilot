@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Maximize2,
   Minimize2,
@@ -19,7 +20,8 @@ import {
 } from "../../lib/queries.ts";
 import { useIssueActions } from "../issues/actions.ts";
 import { IssueOverview } from "../issues/issue-overview.tsx";
-import { FLOW_STEPS } from "../../lib/labels.ts";
+import { FLOW_STEPS, TASK_LABEL } from "../../lib/labels.ts";
+import { duration } from "../../lib/format.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { Card, SectionTitle } from "../../components/ui/card.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
@@ -38,7 +40,14 @@ import { VerifyCard } from "./verify-card.tsx";
 import { DiffView } from "./diff-view.tsx";
 import { MergeAction } from "./merge-dialog.tsx";
 import { PostmortemCard } from "./postmortem-card.tsx";
-import { currentStepIndex, eventsForStep } from "./step-model.ts";
+import {
+  currentStepIndex,
+  eventsForStep,
+  showsFailure,
+} from "./step-model.ts";
+import { runCost, runElapsedMs } from "./run-summary.ts";
+import { fixActivity } from "./fix-activity.ts";
+import { stepElapsedMs } from "./step-model.ts";
 
 const ACTIVE = new Set([
   "QUEUED",
@@ -110,21 +119,49 @@ export function RunSteps({
     );
   }
 
-  const step = pinned ?? currentStepIndex(task, events);
+  const currentStep = currentStepIndex(task, events);
+  const step =
+    pinned ??
+    (task.status === "FAILED" && currentStep === 0
+      ? 0
+      : Math.max(1, currentStep));
   const active = ACTIVE.has(task.status);
-
-  const failedHere =
-    task.status === "FAILED" && currentStepIndex(task, events) === step;
+  const elapsed = runElapsedMs(task, events);
+  const cost = runCost(task, events, agentStatus);
+  const failedHere = showsFailure(task.status, pinned, currentStep);
 
   return (
-    <Card elevation="raised" className="overflow-hidden">
+    <div className="flex flex-col gap-3">
+      <details className="overflow-hidden rounded-card border border-line bg-surface">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover">
+          <ChevronRight className="size-3.5 shrink-0 text-ink-3" />
+          <span className="text-label font-medium text-ink">问题背景</span>
+          <span className="ml-auto text-caption text-ink-3">描述与堆栈</span>
+        </summary>
+        <div className="border-t border-line-soft">
+          <IssueOverview issue={issue} bare />
+        </div>
+      </details>
+
+      <Card elevation="raised" className="overflow-hidden">
       <header className="flex flex-wrap items-center gap-2 border-b border-line-soft px-5 py-3">
         <span className="text-label font-medium text-ink">修复运行</span>
         <span className="font-mono text-caption text-ink-3">
           #{task.id.slice(0, 8)}
         </span>
+        <span className="text-caption text-ink-3">{TASK_LABEL[task.status]}</span>
+        {elapsed !== null ? (
+          <span className="font-mono text-caption text-ink-3 tabular">
+            {duration(elapsed)}
+          </span>
+        ) : null}
+        {cost ? (
+          <span className="font-mono text-caption text-ink-3 tabular" title={cost.title}>
+            {cost.text}
+          </span>
+        ) : null}
         {task.cancelRequested ? (
-          <span className="text-caption text-warning">取消中</span>
+          <span className="text-caption text-warning-ink">取消中</span>
         ) : null}
         {active || issueCompleted ? null : (
           <div className="ml-auto">
@@ -154,15 +191,29 @@ export function RunSteps({
 
       <div className="flex flex-col gap-4 px-5 py-4">
         {failedHere ? <FailureNotice task={task} events={events} /> : null}
-        <StepBody
-          step={step}
-          issue={issue}
-          task={task}
-          events={events}
-          useWorktree={useWorktree}
-          onApprove={onApprove}
-          approving={approving}
-        />
+        {task.status === "QUEUED" || task.status === "PREPARING" ? (
+          <div className="flex items-center gap-2 rounded-control bg-canvas px-4 py-3 text-caption text-ink-3">
+            <Spinner className="size-3.5 text-accent" />
+            {useWorktree
+              ? "正在准备独立 worktree 与项目环境，完成后进入方案生成。"
+              : "正在准备项目环境，完成后进入方案生成。"}
+          </div>
+        ) : null}
+        <div
+          id="run-step-panel"
+          role="tabpanel"
+          aria-label={FLOW_STEPS[step]?.label ?? "修复步骤"}
+        >
+          <StepBody
+            step={step}
+            issue={issue}
+            task={task}
+            events={events}
+            useWorktree={useWorktree}
+            onApprove={onApprove}
+            approving={approving}
+          />
+        </div>
         <StepPanels
           task={task}
           events={eventsForStep(events, step)}
@@ -171,7 +222,8 @@ export function RunSteps({
           onDraftChange={onPlanDraftChange}
         />
       </div>
-    </Card>
+      </Card>
+    </div>
   );
 }
 
@@ -193,8 +245,6 @@ function StepBody({
   approving?: boolean;
 }) {
   switch (step) {
-    case 0:
-      return <IssueStep issue={issue} task={task} useWorktree={useWorktree} />;
     case 1:
       return task.plan ? (
         <div className="flex flex-col gap-3">
@@ -210,7 +260,13 @@ function StepBody({
         <Waiting text="方案尚未生成。生成后会出现在这里。" />
       );
     case 2:
-      return <FixStep task={task} useWorktree={useWorktree} />;
+      return (
+        <FixStep
+          task={task}
+          events={events}
+          useWorktree={useWorktree}
+        />
+      );
     case 3:
       return task.baseline || task.verify ? (
         <VerifyCard baseline={task.baseline} verify={task.verify} />
@@ -224,37 +280,13 @@ function StepBody({
   }
 }
 
-function IssueStep({
-  issue,
-  task,
-  useWorktree,
-}: {
-  issue: IssueDetail;
-  task: TaskDetail;
-  useWorktree: boolean;
-}) {
-  const preparing = task.status === "QUEUED" || task.status === "PREPARING";
-
-  return (
-    <div className="flex flex-col gap-3">
-      <IssueOverview issue={issue} />
-      {preparing ? (
-        <div className="flex items-center gap-2 rounded-control bg-canvas px-4 py-3 text-caption text-ink-3">
-          <Spinner className="size-3.5 text-accent" />
-          {useWorktree
-            ? "正在准备独立 worktree 与项目环境，完成后进入方案生成。"
-            : "正在准备项目环境，完成后进入方案生成。"}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 function FixStep({
   task,
+  events,
   useWorktree,
 }: {
   task: TaskDetail;
+  events: TaskEvent[];
   useWorktree: boolean;
 }) {
   if (
@@ -285,14 +317,34 @@ function FixStep({
   if (task.status === "VERIFYING") {
     return <Waiting text="代码修改已完成，正在运行自测。" />;
   }
+  const activity = fixActivity(eventsForStep(events, 2));
+  const elapsed = stepElapsedMs(events)[2] ?? 0;
   return (
-    <Waiting
-      text={
-        useWorktree
-          ? "Agent 正在独立 worktree 中修改代码。下方是这一阶段的执行日志。"
-          : "Agent 正在项目工作区中修改代码。下方是这一阶段的执行日志。"
-      }
-    />
+    <div className="flex flex-col gap-3">
+      <div className="rounded-control border border-line bg-surface px-4 py-3">
+        <div className="flex items-center gap-2 text-caption text-ink-3">
+          <Spinner className="size-3.5 text-accent" />
+          <span className="font-medium text-ink-2">正在修改代码</span>
+          {elapsed > 0 ? (
+            <span className="ml-auto font-mono tabular">
+              {duration(elapsed)}
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-2 truncate font-mono text-caption text-ink-2">
+          {activity.tool
+            ? `${activity.tool}${activity.target ? ` ${activity.target}` : ""}`
+            : "等待 Agent 输出…"}
+        </p>
+        <p className="mt-0.5 text-caption text-ink-3 tabular">
+          已改 {activity.files} 个文件 ·{" "}
+          {useWorktree ? "独立 worktree" : "项目工作区"}
+        </p>
+      </div>
+      <p className="text-caption text-ink-3">
+        工具调用时间线与执行日志在下方「执行日志」中。
+      </p>
+    </div>
   );
 }
 
@@ -309,10 +361,10 @@ function DoneStep({
         <Card className="overflow-hidden">
           <div className="flex items-center gap-3 border-b border-line-soft px-4 py-3">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-success-soft">
-              <CheckCircle2 className="size-4 text-success" />
+              <CheckCircle2 className="size-4 text-success-ink" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-label font-semibold text-ink">修复完成</p>
+              <p className="text-label font-medium text-ink">修复完成</p>
               <p className="mt-0.5 text-caption text-ink-3">
                 自测通过，改动与测试结果见下方
               </p>
@@ -368,10 +420,10 @@ function FailureNotice({
 
   return (
     <section className="flex items-start gap-2.5 rounded-control border border-danger/25 bg-danger-soft px-4 py-3">
-      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger" />
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-danger-ink" />
       <div className="min-w-0 flex-1">
-        <p className="text-label font-medium text-danger">{code ?? "修复失败"}</p>
-        <p className="mt-0.5 text-caption text-danger/90">
+        <p className="text-label font-medium text-danger-ink">{code ?? "修复失败"}</p>
+        <p className="mt-0.5 text-caption text-danger-ink">
           {message ?? "查看下方执行日志了解失败原因。"}
         </p>
       </div>
@@ -537,12 +589,12 @@ function StepLogs({
           }
         >
           <Terminal className="size-4 shrink-0 text-ink-3" />
-          <span className="text-label font-semibold text-ink">执行日志</span>
+          <span className="text-label font-medium text-ink">执行日志</span>
           <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
             {visible.length}
           </span>
           {errors > 0 ? (
-            <span className="text-caption text-danger">{errors} 个错误</span>
+            <span className="text-caption text-danger-ink">{errors} 个错误</span>
           ) : null}
           <span className="ml-auto min-w-0 truncate text-caption text-ink-3">
             Agent 消息、工具调用与错误
@@ -585,9 +637,9 @@ function StepLogs({
           aria-label="执行日志"
           className="fixed inset-0 z-[70] flex flex-col bg-app"
         >
-          <header className="drag-region flex h-10 shrink-0 items-center gap-2 border-b border-line bg-app pr-3 pl-[76px]">
+          <header className="drag-region flex h-10 shrink-0 items-center gap-2 border-b border-line bg-canvas pr-3 pl-[76px]">
             <div className="no-drag flex min-w-0 items-center gap-2">
-              <SectionTitle className="font-semibold text-ink">
+              <SectionTitle className="font-medium text-ink">
                 执行日志
               </SectionTitle>
               <span className="font-mono text-caption text-ink-3 tabular">

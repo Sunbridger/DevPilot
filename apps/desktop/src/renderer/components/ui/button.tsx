@@ -16,7 +16,7 @@ const button = cva(
         subtle: "bg-surface-selected text-ink hover:bg-surface-hover",
         danger:
           "bg-danger text-white hover:opacity-90 disabled:bg-surface-selected disabled:text-ink-3 disabled:opacity-100",
-        "danger-ghost": "text-danger hover:bg-danger-soft",
+        "danger-ghost": "text-danger-ink hover:bg-danger-soft",
       },
       size: {
         xs: "h-6 px-2 text-micro",

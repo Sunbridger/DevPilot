@@ -50,7 +50,7 @@ export function DocSection({
             {hint}
           </span>
         ) : null}
-        <span className="ml-auto shrink-0 text-micro text-ink-3">
+        <span className="ml-auto shrink-0 text-caption text-ink-3">
           {open ? "收起" : "展开"}
         </span>
       </button>

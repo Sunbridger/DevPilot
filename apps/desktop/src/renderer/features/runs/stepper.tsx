@@ -35,9 +35,9 @@ const STEP_ICONS: Record<string, LucideIcon> = {
 };
 
 function nodeTone(state: RunStepState): string {
-  if (state === "failed") return "bg-danger-soft text-danger";
+  if (state === "failed") return "bg-danger-soft text-danger-ink";
   if (state === "current") {
-    return "bg-accent-soft text-accent ring-4 ring-accent/10";
+    return "bg-accent-soft text-accent";
   }
   if (state === "done") return "bg-ink text-canvas";
   if (state === "cancelled") {
@@ -47,7 +47,7 @@ function nodeTone(state: RunStepState): string {
 }
 
 function labelTone(state: RunStepState, selected: boolean): string {
-  if (state === "failed") return "text-danger";
+  if (state === "failed") return "text-danger-ink";
   if (state === "current") return "text-ink font-medium";
   if (selected) return "text-accent font-medium";
   if (state === "done") return "text-ink-2";
@@ -144,6 +144,7 @@ export function Stepper({
     return "";
   }
 
+  const steps = FLOW_STEPS.slice(1);
   return (
     <div className="flex flex-col gap-2">
       <div
@@ -151,14 +152,15 @@ export function Stepper({
         aria-label="修复步骤"
         className="flex items-start overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {FLOW_STEPS.map((step, i) => {
-          const state = stepState(task, i, events);
+        {steps.map((step, i) => {
+          const stepIndex = i + 1;
+          const state = stepState(task, stepIndex, events);
           const reachable = state !== "pending";
           const clickable = reachable && Boolean(onSelect);
-          const isSelected = selected === i && reachable;
+          const isSelected = selected === stepIndex && reachable;
           const isCurrent = state === "current";
           const Icon = STEP_ICONS[step.key] ?? Flag;
-          const last = i === FLOW_STEPS.length - 1;
+          const last = i === steps.length - 1;
           return (
             <div
               key={step.key}
@@ -173,9 +175,10 @@ export function Stepper({
                 disabled={!clickable}
                 aria-disabled={!clickable}
                 onClick={() => {
-                  if (clickable) onSelect?.(i);
+                  if (clickable) onSelect?.(stepIndex);
                 }}
                 aria-selected={isSelected}
+                aria-controls={clickable ? "run-step-panel" : undefined}
                 aria-current={isSelected ? "step" : undefined}
                 title={
                   reachable
@@ -201,7 +204,7 @@ export function Stepper({
                   )}
                 >
                   {state === "done" ? (
-                    <Check className="size-3.5" strokeWidth={2.2} />
+                    <Check className="size-3.5" strokeWidth={1.5} />
                   ) : (
                     <Icon className="size-3.5" />
                   )}
@@ -219,16 +222,9 @@ export function Stepper({
                 >
                   {step.label}
                 </span>
-                <span className="h-4 w-full truncate text-center font-mono text-caption text-ink-faint tabular">
-                  {stepMeta(i, reachable)}
+                <span className="h-4 w-full truncate text-center font-mono text-caption text-ink-3 tabular">
+                  {stepMeta(stepIndex, reachable)}
                 </span>
-                <span
-                  aria-hidden
-                  className={cn(
-                    "h-0.5 w-6 rounded-full transition-colors",
-                    isSelected ? "bg-accent" : "bg-transparent",
-                  )}
-                />
               </button>
 
               {last ? null : (
@@ -236,7 +232,7 @@ export function Stepper({
                   aria-hidden
                   className={cn(
                     "mt-3.5 h-px min-w-4 flex-1",
-                    connectorTone(i, index),
+                    connectorTone(stepIndex, index),
                   )}
                 />
               )}
@@ -251,7 +247,7 @@ export function Stepper({
             <span className="tabular">第 {task.attempt + 1} 次尝试</span>
           ) : null}
           {task.errorCode ? (
-            <span className="text-danger">{task.errorCode}</span>
+            <span className="text-danger-ink">{task.errorCode}</span>
           ) : null}
         </div>
       ) : null}

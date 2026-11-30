@@ -172,14 +172,8 @@ function Shell() {
         <div className="flex min-h-0 flex-1">
           <Rail />
           {showNavPanel ? <NavPanel /> : null}
-          <main
-            className={
-              showNavPanel
-                ? "flex min-h-0 min-w-0 flex-1 p-1.5 pl-0"
-                : "flex min-h-0 min-w-0 flex-1 p-1.5"
-            }
-          >
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-line bg-canvas shadow-[0_1px_2px_rgb(15_23_42_/_0.04)]">
+          <main className="flex min-h-0 min-w-0 flex-1">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-canvas">
               <RouteView route={nav.route} />
             </div>
           </main>
@@ -190,7 +184,7 @@ function Shell() {
       <Toaster
         theme={theme === "system" ? "system" : theme}
         position="bottom-right"
-        richColors
+        richColors={false}
         closeButton
         toastOptions={{ className: "font-sans text-label" }}
       />

@@ -43,7 +43,7 @@ export function CardHeader({
     >
       {title ? (
         <div className="min-w-0">
-          <h2 className="text-label font-semibold text-ink">{title}</h2>
+          <h2 className="text-label font-medium text-ink">{title}</h2>
           {description ? (
             <p className="mt-0.5 text-caption text-ink-3">{description}</p>
           ) : null}

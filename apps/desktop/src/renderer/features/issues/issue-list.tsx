@@ -106,7 +106,16 @@ export function IssueList({
     return (
       <EmptyState
         title="没有匹配的问题"
-        description="调整筛选条件；问题由数据源自动同步，可在「设置 → 数据源」中配置。"
+        description="问题由数据源自动同步；在「项目 → Sentry 数据源」中配置。"
+        action={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => navActions.reset({ kind: "projects" })}
+          >
+            打开项目
+          </Button>
+        }
       />
     );
   }
@@ -158,9 +167,9 @@ export function IssueList({
                   navActions.navigate({ kind: "issue", id: issue.id });
                 }
               }}
-              className="group cursor-pointer transition-colors outline-none hover:bg-surface-hover focus-visible:bg-surface-hover"
+              className="group cursor-pointer transition-colors outline-none hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-inset"
             >
-              <td className="border-b border-line-soft py-3 text-caption text-ink-2">
+              <td className="border-b border-line-soft py-2.5 text-caption text-ink-2">
                 <span className="inline-flex items-center gap-1.5">
                   <StatusIcon
                     stage={issueStatusStage(issue)}
@@ -171,7 +180,7 @@ export function IssueList({
                   {issueStatusLabel(issue)}
                 </span>
               </td>
-              <td className="max-w-0 border-b border-line-soft py-3 pr-4">
+              <td className="max-w-0 border-b border-line-soft py-2.5 pr-4">
                 <span className="block truncate text-body text-ink">
                   {issue.title}
                 </span>
@@ -182,7 +191,7 @@ export function IssueList({
                   <span className="shrink-0 text-ink-faint">·</span>
                   <span
                     className={
-                      issue.projectName ? "truncate" : "shrink-0 text-warning"
+                      issue.projectName ? "truncate" : "shrink-0 text-warning-ink"
                     }
                   >
                     {issue.projectName ?? "未绑定"}
@@ -202,17 +211,17 @@ export function IssueList({
                   ) : null}
                 </span>
               </td>
-              <td className="border-b border-line-soft py-3">
+              <td className="border-b border-line-soft py-2.5">
                 <SeverityIcon severity={issue.severity} showLabel />
               </td>
-              <td className="border-b border-line-soft py-3 text-right text-caption text-ink-3 tabular">
+              <td className="border-b border-line-soft py-2.5 text-right text-caption text-ink-3 tabular">
                 {timeAgo(issue.lastSeenAt)}
               </td>
               <td
-                className="border-b border-line-soft py-3 pl-2"
+                className="border-b border-line-soft py-2.5 pl-2"
                 onClick={(event) => event.stopPropagation()}
               >
-                <div className="flex flex-wrap items-center justify-end gap-1">
+                <div className="flex flex-wrap items-center justify-end gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                   <Button
                     variant="ghost"
                     size="xs"

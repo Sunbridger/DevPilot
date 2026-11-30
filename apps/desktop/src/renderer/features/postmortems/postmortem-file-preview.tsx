@@ -86,7 +86,7 @@ export function PostmortemFilePreview({
         </div>
 
         <div>
-          <p className="text-micro text-ink-3">注入到 Plan 的提示词</p>
+          <p className="text-caption text-ink-3">注入到 Plan 的提示词</p>
           <pre className="mt-1 overflow-auto rounded-md bg-surface-selected/50 px-2 py-1.5 font-mono text-micro whitespace-pre-wrap text-ink-2">
             {indexLine}
           </pre>

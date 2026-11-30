@@ -15,7 +15,7 @@ export function BrandMark({ className, size = 28 }: { className?: string; size?:
           d="M4.5 6.5 8 10l-3.5 3.5"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.7"
+          strokeWidth="1.5"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -23,7 +23,7 @@ export function BrandMark({ className, size = 28 }: { className?: string; size?:
           d="M10.5 13.5H15"
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.7"
+          strokeWidth="1.5"
           strokeLinecap="round"
         />
       </svg>

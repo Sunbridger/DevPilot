@@ -10,10 +10,10 @@ const LABEL: Record<Severity, string> = {
 };
 
 const TONE: Record<Severity, string> = {
-  critical: "text-danger",
-  high: "text-warning",
-  medium: "text-[var(--warning)]",
-  low: "text-info",
+  critical: "text-danger-ink",
+  high: "text-ink-2",
+  medium: "text-ink-2",
+  low: "text-ink-2",
   info: "text-ink-3",
 };
 

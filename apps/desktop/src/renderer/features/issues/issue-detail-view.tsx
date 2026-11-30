@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Check,
-  ChevronRight,
   CircleStop,
   MoreHorizontal,
   PanelRight,
@@ -12,44 +10,26 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { navActions } from "../../app/navigation.ts";
-import {
-  useAgentStatus,
-  useIssue,
-  useTask,
-  useTaskEvents,
-} from "../../lib/queries.ts";
+import { useIssue, useTask } from "../../lib/queries.ts";
 import { call } from "../../lib/bridge.ts";
-import { SOURCE_LABEL, STAGE_LABEL, TRIGGER_LABEL } from "../../lib/labels.ts";
+import { STAGE_LABEL } from "../../lib/labels.ts";
+import { timeAgo } from "../../lib/format.ts";
 import type { IssueStage } from "@devpilot/shared";
 import type { TaskStatus } from "../../lib/types.ts";
 import { humanError } from "../../lib/errors.ts";
 import { isRunningTaskStatus } from "../../lib/issue-status.ts";
-import { usageFromEvents } from "../../lib/usage.ts";
-import {
-  deepSeekCostFromEvents,
-  formatCny,
-} from "../../lib/deepseek-pricing.ts";
 import { StatusIcon } from "../../components/ui/status-icon.tsx";
-import {
-  CNY_PER_USD,
-  dateTime,
-  duration,
-  money,
-} from "../../lib/format.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
-import { Spinner } from "../../components/ui/spinner.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../../components/ui/menu.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { EmptyState } from "../../components/ui/empty.tsx";
 import { Tooltip } from "../../components/ui/tooltip.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
 import { useIssueActions } from "./actions.ts";
-import { planGate } from "../../lib/plan-gate.ts";
 import { PropertiesPanel } from "./properties-panel.tsx";
 import { IssueEditDialog } from "./issue-edit-dialog.tsx";
 import { RunSteps } from "../runs/run-steps.tsx";
-import { stepElapsedMs } from "../runs/step-model.ts";
 
 const ACTIVE = new Set([
   "QUEUED",
@@ -79,14 +59,6 @@ const HEADER_STATE: Record<
   CANCELLED: { stage: "todo", label: "已取消", cancelled: true },
 };
 
-const SEVERITY_LABEL: Record<string, string> = {
-  critical: "临界",
-  high: "高",
-  medium: "中",
-  low: "低",
-  info: "信息",
-};
-
 export function IssueDetailView({
   id,
   taskId,
@@ -105,27 +77,12 @@ export function IssueDetailView({
   const [planDraft, setPlanDraft] = useState("");
   const [approving, setApproving] = useState(false);
 
-  // 总成本与步骤成本用同一口径（事件汇总 + 同一估算），避免头部与节点对不上。
-  const { data: agentStatus } = useAgentStatus();
   const activeTask =
     issue?.tasks.find((task) => ACTIVE.has(task.status)) ?? null;
   const { data: activeTaskDetail } = useTask(activeTask?.id ?? null);
-  const approvalGate = planGate(activeTaskDetail?.plan ?? null);
   useEffect(() => {
     setPlanDraft("");
   }, [activeTask?.id]);
-  const summaryTask =
-    issue?.tasks.find((item) => item.id === taskId) ??
-    issue?.tasks.reduce<(typeof issue.tasks)[number] | null>(
-      (latest, item) =>
-        !latest || (item.startedAt ?? 0) > (latest.startedAt ?? 0)
-          ? item
-          : latest,
-      null,
-    ) ??
-    null;
-  const summaryEvents = useTaskEvents(summaryTask?.id ?? null);
-  const summaryUsage = usageFromEvents(summaryEvents);
 
   if (isLoading) {
     return (
@@ -179,47 +136,9 @@ export function IssueDetailView({
       setApproving(false);
     }
   }
-  // 与步骤条同一口径：各步纯执行耗时之和，不含等待审批。
-  // 事件尚未加载时退回到任务墙钟时间。
-  const executedMs = stepElapsedMs(summaryEvents).reduce(
-    (sum, value) => sum + value,
-    0,
-  );
-  const taskElapsed =
-    executedMs > 0
-      ? executedMs
-      : summaryTask?.startedAt
-        ? (summaryTask.finishedAt ?? Date.now()) - summaryTask.startedAt
-        : null;
-  const summaryCost = (() => {
-    if (!summaryTask) return null;
-    if (agentStatus?.costReliable ?? true) {
-      const usd =
-        summaryUsage.costUsd > 0 ? summaryUsage.costUsd : summaryTask.costUsd;
-      return {
-        text: money(usd),
-        title: `按 1 USD = ${CNY_PER_USD} CNY 估算；以账单为准`,
-      };
-    }
-    const estimated =
-      agentStatus?.provider === "custom"
-        ? deepSeekCostFromEvents(summaryEvents, agentStatus.model ?? null)
-        : null;
-    if (estimated && estimated.events > 0) {
-      return {
-        text: formatCny(estimated.cny),
-        title: "按 DeepSeek 官方定价估算（含峰谷价），以账单为准",
-      };
-    }
-    return {
-      text: "以账单为准",
-      title: "自定义模型端点不返回准确费用",
-    };
-  })();
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="shrink-0 border-b border-line bg-surface px-6 pt-3 pb-4">
+      <header className="shrink-0 border-b border-line bg-surface px-6 pt-4 pb-4">
         <div className="flex items-center gap-2 text-caption text-ink-3">
           <StatusIcon
             stage={headerState.stage}
@@ -230,17 +149,6 @@ export function IssueDetailView({
             size={14}
           />
           <span className="font-medium text-ink-2">{headerState.label}</span>
-          <span className="h-3 w-px bg-line" />
-          <span
-            className={issue.projectName ? "truncate" : "truncate text-warning"}
-          >
-            {issue.projectName ?? "未绑定项目"}
-          </span>
-          <ChevronRight className="size-3 shrink-0" />
-          <span className="font-mono">{issue.identifier}</span>
-          {issue.latestTaskStatus === "CANCELLED" ? (
-            <span className="text-ink-faint">· 上次已取消</span>
-          ) : null}
 
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
             {activeTask ? (
@@ -253,7 +161,7 @@ export function IssueDetailView({
                 <CircleStop className="size-3.5" />
                 {activeTask.cancelRequested ? "取消中…" : "取消运行"}
               </Button>
-            ) : completed ? null : (
+            ) : !completed && !terminal ? (
               <Button
                 variant="primary"
                 size="sm"
@@ -262,30 +170,7 @@ export function IssueDetailView({
                 onClick={() => void actions.start(issue)}
               >
                 <Play className="size-3.5" />
-                {terminal ? "重新修复" : "开始修复"}
-              </Button>
-            )}
-            {activeTask?.status === "PLAN_REVIEW" &&
-            activeTaskDetail?.approvalId ? (
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={approving || approvalGate.disabled}
-                title={
-                  approvalGate.reason
-                    ? `${approvalGate.reason} ${approvalGate.guidance}`
-                    : planDraft.trim()
-                      ? "批准方案，讨论区输入的内容会一并保存为审批备注"
-                      : "批准方案并开始修复"
-                }
-                onClick={() => void approvePlan()}
-              >
-                {approving ? (
-                  <Spinner className="text-primary-foreground" />
-                ) : (
-                  <Check className="size-3.5" />
-                )}
-                批准并执行
+                开始修复
               </Button>
             ) : null}
             <Menu
@@ -328,70 +213,26 @@ export function IssueDetailView({
           </div>
         </div>
 
-        <h1 className="mt-3 max-w-[920px] text-[28px] leading-[34px] font-medium tracking-[-0.01em] text-ink">
+        <h1 className="mt-3 max-w-[960px] text-display font-medium tracking-[-0.01em] text-ink">
           {issue.title}
         </h1>
 
-        <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-ink-3">
-          <span>
-            严重度{" "}
-            <span className="text-ink-2">
-              {SEVERITY_LABEL[issue.severity] ?? issue.severity}
-            </span>
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-ink-3">
+          <span className="font-mono">{issue.identifier}</span>
+          <span className="text-ink-faint">·</span>
+          <span
+            className={issue.projectName ? "truncate" : "truncate text-warning-ink"}
+          >
+            {issue.projectName ?? "未绑定项目"}
           </span>
           <span className="text-ink-faint">·</span>
-          <span>
-            来源{" "}
-            <span className="text-ink-2">
-              {SOURCE_LABEL[issue.source] ?? issue.source}
-            </span>
-          </span>
-          <span className="text-ink-faint">·</span>
-          <span>
-            创建于{" "}
-            <span className="font-mono text-ink-2 tabular">
-              {dateTime(issue.createdAt)}
-            </span>
-          </span>
-          {summaryTask ? (
-            <>
-              <span className="text-ink-faint">·</span>
-              <span title="手工触发或自动修复入队">
-                触发{" "}
-                <span className="text-ink-2">
-                  {TRIGGER_LABEL[summaryTask.origin ?? "manual"] ?? "手动"}
-                </span>
-              </span>
-            </>
-          ) : null}
-          {summaryTask && taskElapsed !== null ? (
-            <>
-              <span className="mx-1 h-3 w-px bg-line" />
-              <span title="各步骤执行耗时之和，不含等待审批">
-                执行{" "}
-                <span className="font-mono text-ink-2 tabular">
-                  {duration(taskElapsed)}
-                </span>
-              </span>
-              {summaryCost ? (
-                <>
-                  <span className="text-ink-faint">·</span>
-                  <span title={summaryCost.title}>
-                    成本{" "}
-                    <span className="font-mono text-ink-2 tabular">
-                      {summaryCost.text}
-                    </span>
-                  </span>
-                </>
-              ) : null}
-            </>
-          ) : null}
+          <span>最近出现 {timeAgo(issue.lastSeenAt)}</span>
         </div>
       </header>
 
       <div className="relative flex min-h-0 flex-1">
         <div className="min-h-0 flex-1 overflow-y-scroll bg-canvas [scrollbar-gutter:stable]">
-          <div className="mx-auto w-full max-w-[1040px] px-6 py-6">
+          <div className="mx-auto w-full max-w-[960px] px-6 py-6">
             <RunSteps
               issue={issue}
               taskId={taskId}

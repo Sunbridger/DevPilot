@@ -71,7 +71,7 @@ export function LogStream({
   if (visible.length === 0) {
     return (
       <EmptyState
-        icon={<Terminal className="size-5" />}
+        icon={<Terminal className="size-4" />}
         title="等待 Agent 输出"
         description="任务开始后，助手的消息、思考与工具调用会出现在这里。"
         className="py-10"
@@ -130,41 +130,34 @@ function EventRow({ event }: { event: TaskEvent }) {
     second: "2-digit",
   });
 
+  let body: React.ReactNode = null;
+
   if (event.kind === "assistant_text") {
     const text = typeof payload.text === "string" ? payload.text : "";
-    if (!text.trim()) return null;
-    return (
-      <div className="flex gap-2.5 px-3 py-2">
-        <AgentMark size={18} className="mt-0.5" />
-        <div className="min-w-0 flex-1">
-          <p className="whitespace-pre-wrap text-caption leading-5 text-ink-2">
+    if (text.trim()) {
+      body = (
+        <div className="flex gap-2.5 py-2 pl-1">
+          <AgentMark size={16} className="mt-0.5" />
+          <p className="min-w-0 flex-1 text-[13px] leading-5 whitespace-pre-wrap text-ink-2">
             {text}
           </p>
-          <span className="font-mono text-micro text-ink-faint tabular">
-            {time}
-          </span>
         </div>
-      </div>
-    );
-  }
-
-  if (event.kind === "tool_use") {
+      );
+    }
+  } else if (event.kind === "tool_use") {
     const name = typeof payload.name === "string" ? payload.name : "工具";
     const input =
       payload.input && typeof payload.input === "object"
         ? (payload.input as Record<string, unknown>)
         : undefined;
-    return (
-      <details className="group border-b border-line-soft/70 px-3 py-1.5 hover:bg-surface-hover/40">
+    body = (
+      <details className="group border-b border-line-soft/70 py-1.5 hover:bg-surface-hover/40">
         <summary className="flex cursor-pointer list-none items-center gap-2 text-caption text-ink-2">
-          <ChevronRight className="size-3 text-ink-faint transition-transform group-open:rotate-90" />
+          <ChevronRight className="size-3.5 text-ink-faint transition-transform group-open:rotate-90" />
           <Wrench className="size-3.5 text-ink-3" />
           <span className="font-mono text-micro text-ink">{name}</span>
           <span className="min-w-0 flex-1 truncate font-mono text-micro text-ink-3">
             {toolSummary(input)}
-          </span>
-          <span className="font-mono text-micro text-ink-faint tabular">
-            {time}
           </span>
         </summary>
         <pre className="mt-1.5 ml-5 max-h-60 overflow-auto rounded bg-surface p-2 font-mono text-micro leading-4 text-ink-3">
@@ -172,37 +165,41 @@ function EventRow({ event }: { event: TaskEvent }) {
         </pre>
       </details>
     );
-  }
-
-  if (event.kind === "tool_result") {
+  } else if (event.kind === "tool_result") {
     const text = typeof payload.text === "string" ? payload.text : "";
-    return (
-      <details className="group border-b border-line-soft/70 px-3 py-1.5 pl-8 hover:bg-surface-hover/40">
-        <summary className="flex cursor-pointer list-none items-center gap-2 text-micro text-ink-3">
-          <ChevronRight className="size-3 transition-transform group-open:rotate-90" />
+    body = (
+      <details className="group border-b border-line-soft/70 py-1.5 pl-5 hover:bg-surface-hover/40">
+        <summary className="flex cursor-pointer list-none items-center gap-2 text-caption text-ink-3">
+          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
           工具结果（{text.length} 字符）
         </summary>
-        <pre className="mt-1.5 max-h-60 overflow-auto rounded bg-surface p-2 font-mono text-micro leading-4 text-ink-3 whitespace-pre-wrap">
+        <pre className="mt-1.5 max-h-60 overflow-auto rounded bg-surface p-2 font-mono text-micro leading-4 whitespace-pre-wrap text-ink-3">
           {truncate(text, 4000)}
         </pre>
       </details>
     );
-  }
-
-  if (event.kind === "error") {
+  } else if (event.kind === "error") {
     const message =
       typeof payload.message === "string"
         ? payload.message
         : typeof payload.code === "string"
           ? payload.code
           : "未知错误";
-    return (
-      <div className="mx-3 my-1.5 flex items-start gap-2 rounded-md border border-danger/25 bg-danger-soft px-2.5 py-2 text-caption text-danger">
+    body = (
+      <div className="my-1.5 flex items-start gap-2 rounded-md border border-danger/25 bg-danger-soft px-2.5 py-2 text-caption text-danger-ink">
         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
         <span className="whitespace-pre-wrap">{message}</span>
       </div>
     );
   }
 
-  return null;
+  if (!body) return null;
+  return (
+    <div className="flex gap-2 px-3">
+      <span className="w-10 shrink-0 pt-2 text-right font-mono text-micro text-ink-3 tabular select-none">
+        {time}
+      </span>
+      <div className="min-w-0 flex-1">{body}</div>
+    </div>
+  );
 }

@@ -29,12 +29,12 @@ export function Dialog({
           style={{ width }}
           className={cn(
             "fixed top-1/2 left-1/2 z-50 flex max-h-[85vh] -translate-x-1/2 -translate-y-1/2 flex-col",
-            "rounded-xl border border-line bg-surface shadow-float outline-none",
+            "rounded-dialog border border-line bg-surface shadow-float outline-none",
           )}
         >
           <header className="flex items-start justify-between gap-4 border-b border-line-soft px-4 py-3">
             <div className="min-w-0">
-              <BaseDialog.Title className="text-title-sm font-semibold text-ink">
+              <BaseDialog.Title className="text-title-sm font-medium text-ink">
                 {title}
               </BaseDialog.Title>
               {description ? (

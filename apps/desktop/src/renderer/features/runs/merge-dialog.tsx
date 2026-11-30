@@ -8,7 +8,9 @@ import { humanError } from "../../lib/errors.ts";
 import { useMergeTargets, useProjects } from "../../lib/queries.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
-import { Field, Select } from "../../components/ui/field.tsx";
+import { Field } from "../../components/ui/field.tsx";
+import { Dropdown } from "../../components/ui/dropdown.tsx";
+import { Switch } from "../../components/ui/switch.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
 import {
   mergeBlockedReason,
@@ -43,10 +45,10 @@ export function MergeAction({ task }: { task: TaskDetail }) {
     return (
       <div className="flex items-start gap-3 px-4 py-4">
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-success-soft">
-          <GitMerge className="size-4 text-success" />
+          <GitMerge className="size-4 text-success-ink" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-micro text-ink-3">代码合并</p>
+          <p className="text-caption text-ink-3">代码合并</p>
           <p className="mt-1 text-label font-medium text-ink">已合并到分支</p>
           <p className="mt-0.5 truncate text-caption text-ink-3">
             <span className="font-mono">
@@ -65,7 +67,7 @@ export function MergeAction({ task }: { task: TaskDetail }) {
           <GitMerge className="size-4 text-ink-3" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-micro text-ink-3">代码合并</p>
+          <p className="text-caption text-ink-3">代码合并</p>
           <p className="mt-1 text-label font-medium text-ink">合并到分支</p>
           <p className="mt-0.5 text-caption text-ink-3">
             把任务分支合并到本地分支，不会 push
@@ -161,7 +163,9 @@ function MergeDialog({
             onClick={() => void submit()}
             disabled={Boolean(blocked) || merging || !targetBranch}
           >
-            {merging ? <Spinner className="size-3.5" /> : null}
+            {merging ? (
+              <Spinner className="size-3.5 text-primary-foreground" />
+            ) : null}
             合并
           </Button>
         </>
@@ -172,7 +176,7 @@ function MergeDialog({
           <Spinner className="size-3.5" /> 读取分支…
         </div>
       ) : targetsError ? (
-        <div className="flex items-center justify-between gap-3 py-4 text-caption text-danger">
+        <div className="flex items-center justify-between gap-3 py-4 text-caption text-danger-ink">
           <span>无法读取分支：{humanError(targetsError)}</span>
           <Button variant="ghost" onClick={() => void refetch()}>
             重试
@@ -181,16 +185,15 @@ function MergeDialog({
       ) : !targets ? null : (
         <div className="flex flex-col gap-3">
           <Field label="目标分支">
-            <Select
+            <Dropdown
+              ariaLabel="目标分支"
               value={targetBranch}
-              onChange={(event) => setTargetBranch(event.target.value)}
-            >
-              {selectableBranches(targets).map((branch) => (
-                <option key={branch} value={branch}>
-                  {branch}
-                </option>
-              ))}
-            </Select>
+              onChange={setTargetBranch}
+              options={selectableBranches(targets).map((branch) => ({
+                value: branch,
+                label: branch,
+              }))}
+            />
           </Field>
           <p className="text-caption text-ink-3">
             目标分支当前
@@ -199,19 +202,20 @@ function MergeDialog({
               : "未被任何工作区 checkout"}
             。
           </p>
-          <label className="flex items-center gap-2 text-caption text-ink-2">
-            <input
-              type="checkbox"
+          <div className="flex items-center justify-between gap-4 border-t border-line-soft pt-3">
+            <span className="text-caption text-ink-2">
+              合并成功后删除 worktree 与任务分支
+            </span>
+            <Switch
               checked={removeWorktree}
-              onChange={(event) => setRemoveWorktree(event.target.checked)}
+              onCheckedChange={setRemoveWorktree}
             />
-            合并成功后删除 worktree 与任务分支
-          </label>
+          </div>
           {blocked ? (
-            <p className="text-caption text-warning">{blocked}</p>
+            <p className="text-caption text-warning-ink">{blocked}</p>
           ) : null}
           {error ? (
-            <pre className="max-h-40 overflow-auto rounded-md bg-danger-soft px-3 py-2 text-caption whitespace-pre-wrap text-danger">
+            <pre className="max-h-40 overflow-auto rounded-md bg-danger-soft px-3 py-2 text-caption whitespace-pre-wrap text-danger-ink">
               {error}
             </pre>
           ) : null}

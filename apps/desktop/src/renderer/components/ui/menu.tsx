@@ -59,7 +59,7 @@ export function MenuItem({
       className={cn(
         "flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-label outline-none select-none",
         "data-[highlighted]:bg-surface-selected",
-        danger ? "text-danger" : "text-ink",
+        danger ? "text-danger-ink" : "text-ink",
         disabled && "opacity-40",
       )}
     >

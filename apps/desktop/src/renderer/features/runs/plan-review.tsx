@@ -49,16 +49,16 @@ export function PlanGateNotice({ plan }: { plan: FixPlan }) {
       <AlertTriangle
         className={
           danger
-            ? "mt-0.5 size-4 shrink-0 text-danger"
-            : "mt-0.5 size-4 shrink-0 text-warning"
+            ? "mt-0.5 size-4 shrink-0 text-danger-ink"
+            : "mt-0.5 size-4 shrink-0 text-warning-ink"
         }
       />
       <div className="min-w-0">
         <p
           className={
             danger
-              ? "text-label font-medium text-danger"
-              : "text-label font-medium text-warning"
+              ? "text-label font-medium text-danger-ink"
+              : "text-label font-medium text-warning-ink"
           }
         >
           {danger ? "无法继续执行" : "需要人工确认"}
@@ -66,8 +66,8 @@ export function PlanGateNotice({ plan }: { plan: FixPlan }) {
         <p
           className={
             danger
-              ? "mt-0.5 text-caption leading-5 text-danger/90"
-              : "mt-0.5 text-caption leading-5 text-warning/90"
+              ? "mt-0.5 text-caption leading-5 text-danger-ink"
+              : "mt-0.5 text-caption leading-5 text-warning-ink"
           }
         >
           {gate.reason}
@@ -75,8 +75,8 @@ export function PlanGateNotice({ plan }: { plan: FixPlan }) {
         <p
           className={
             danger
-              ? "mt-1 text-caption leading-5 text-danger/80"
-              : "mt-1 text-caption leading-5 text-warning/80"
+              ? "mt-1 text-caption leading-5 text-danger-ink"
+              : "mt-1 text-caption leading-5 text-warning-ink"
           }
         >
           {gate.guidance}
@@ -116,15 +116,15 @@ export function PlanDetails({
           className="flex w-full cursor-pointer flex-wrap items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
         >
           <FileText className="size-4 shrink-0 text-ink-3" />
-          <span className="text-label font-semibold text-ink">修复方案</span>
+          <span className="text-label font-medium text-ink">修复方案</span>
           <span
             className={
               badge.tone === "danger"
-                ? "rounded-full border border-danger/25 bg-danger-soft px-1.5 text-micro text-danger"
+                ? "rounded-full border border-danger/25 bg-danger-soft px-1.5 text-micro text-danger-ink"
                 : badge.tone === "success"
-                  ? "rounded-full border border-success/25 bg-success-soft px-1.5 text-micro text-success"
+                  ? "rounded-full border border-success/25 bg-success-soft px-1.5 text-micro text-success-ink"
                   : badge.tone === "warning"
-                    ? "rounded-full border border-warning/25 bg-warning-soft px-1.5 text-micro text-warning"
+                    ? "rounded-full border border-warning/25 bg-warning-soft px-1.5 text-micro text-warning-ink"
                     : "rounded-full border border-line bg-surface-selected px-1.5 text-micro text-ink-3"
             }
           >
@@ -141,48 +141,43 @@ export function PlanDetails({
         </button>
       </header>
 
-      <div className="flex max-w-[840px] flex-col gap-3 px-5 py-4">
+      <div className="flex flex-col gap-3 px-5 py-4">
         <Markdown className="text-body leading-6 text-ink">
           {plan.summary}
         </Markdown>
         <p className="line-clamp-2 text-caption leading-5 text-ink-3">
           根因：{plan.rootCause.statement}
         </p>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => setDetailsOpen((value) => !value)}
-          >
-            {detailsOpen ? "收起完整方案" : "查看完整方案"}
-          </Button>
-          {onApprove ? (
+        {onApprove && !approveDisabled ? (
+          <div className="flex flex-wrap items-center justify-end">
             <Button
               variant="primary"
               size="sm"
-              disabled={approving || approveDisabled || gate.disabled}
+              disabled={approving || gate.disabled}
               onClick={onApprove}
             >
-              {approving ? <Spinner className="size-3.5" /> : null}
+              {approving ? (
+                <Spinner className="size-3.5 text-primary-foreground" />
+              ) : null}
               批准并执行
             </Button>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
 
       {detailsOpen ? (
-        <div className="flex max-w-[840px] flex-col gap-5 border-t border-line-soft px-5 py-5">
+        <div className="flex flex-col gap-5 border-t border-line-soft px-5 py-5">
           {plan.blocked ? (
             <section className="rounded-control border border-danger/25 bg-danger-soft px-4 py-3">
-              <p className="text-label font-medium text-danger">
+              <p className="text-label font-medium text-danger-ink">
                 缺少继续规划的信息
               </p>
-              <p className="mt-1 text-caption leading-5 text-danger/90">
+              <p className="mt-1 text-caption leading-5 text-danger-ink">
                 {plan.blocked.reason}
               </p>
               {Array.isArray(plan.blocked.needed) &&
               plan.blocked.needed.length > 0 ? (
-                <p className="mt-1 font-mono text-micro text-danger/80">
+                <p className="mt-1 font-mono text-micro text-danger-ink">
                   需要：{plan.blocked.needed.join("、")}
                 </p>
               ) : null}
@@ -220,7 +215,7 @@ export function PlanDetails({
                     <p
                       className={
                         item.impact === "high"
-                          ? "mt-0.5 text-caption text-warning"
+                          ? "mt-0.5 text-caption text-warning-ink"
                           : "mt-0.5 text-caption text-ink-3"
                       }
                     >
@@ -393,7 +388,7 @@ export function PlanDiscussion({
           className="flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
         >
           <MessageSquare className="size-4 shrink-0 text-ink-3" />
-          <span className="text-label font-semibold text-ink">方案讨论</span>
+          <span className="text-label font-medium text-ink">方案讨论</span>
           {history.length > 0 ? (
             <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
               {history.length}
@@ -433,7 +428,7 @@ export function PlanDiscussion({
                       第 {version} 版方案
                     </span>
                     {entry.status === "approved" ? (
-                      <span className="text-success">已批准</span>
+                      <span className="text-success-ink">已批准</span>
                     ) : null}
                     <span className="font-mono tabular">
                       {timeAgo(entry.requestedAt)}

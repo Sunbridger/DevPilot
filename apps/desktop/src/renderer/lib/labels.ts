@@ -61,7 +61,7 @@ export function autofixBlockLabel(reason: string | null | undefined): string | n
 }
 
 export const FLOW_STEPS: Array<{ key: string; label: string }> = [
-  { key: "issue", label: "问题" },
+  { key: "issue", label: "准备" },
   { key: "plan", label: "方案" },
   { key: "fix", label: "修复" },
   { key: "verify", label: "自测" },

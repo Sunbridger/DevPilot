@@ -86,14 +86,14 @@ function RailItem({
         className={cn(
           "group relative flex size-12 flex-col items-center justify-center gap-1 rounded-[10px] text-micro transition-colors",
           active
-            ? "bg-accent-soft font-medium text-accent ring-1 ring-accent/20"
+            ? "bg-accent-soft font-medium text-accent"
             : "text-ink-3 hover:bg-surface-hover hover:text-ink",
         )}
       >
         {icon}
-        <span className="max-w-full truncate px-0.5 leading-[14px]">{label}</span>
+        <span className="max-w-full truncate px-0.5 text-caption leading-[14px]">{label}</span>
         {badge ? (
-          <span className="absolute top-1 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-none font-medium text-white tabular ring-2 ring-surface">
+          <span className="absolute top-1 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] leading-none font-medium text-white tabular">
             {badge}
           </span>
         ) : null}

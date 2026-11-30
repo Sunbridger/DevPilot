@@ -2,6 +2,8 @@ const MESSAGES: Array<[string, string]> = [
   ["PROJECT_UNBOUND", "这个问题还没有绑定项目，先在右侧属性里选择项目。"],
   ["PROJECT_NOT_FOUND", "项目不存在或已被移除。"],
   ["PROJECT_DISABLED", "项目已停用，先在设置里启用后再开始修复。"],
+  ["PROJECT_LOCKED", "该问题由数据源绑定，不能改绑项目；如需更换，请先解除数据源绑定。"],
+  ["WORKSPACE_MISSING", "任务工作区已被清理，无法打开。"],
   ["PROJECT_HAS_ACTIVE_TASKS", "项目还有进行中的修复任务，请先取消或等待结束后再删除。"],
   ["ISSUE_HAS_TASKS", "这个问题已有修复记录，不能删除。"],
   ["ISSUE_HAS_ACTIVE_TASKS", "问题还有运行中的修复任务，请先取消或等待结束后再删除。"],

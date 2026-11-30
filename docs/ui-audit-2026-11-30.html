@@ -1,0 +1,869 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>DevPilot 界面审查 · 问题与优化方案</title>
+<style>
+  :root {
+    --ink: #17171b;
+    --ink-2: #4b4b54;
+    --ink-3: #71717a;
+    --ink-4: #9a9aa3;
+    --line: #e3e3e8;
+    --line-2: #ededf1;
+    --bg: #f7f7f8;
+    --card: #ffffff;
+    --accent: #2863ab;
+    --accent-soft: #eef3fa;
+    --danger: #b42318;
+    --warning: #935b00;
+    --success: #0b7643;
+    --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 14.5px/1.72 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  main { max-width: 1120px; margin: 0 auto; padding: 56px 32px 120px; }
+  h1 { font-size: 32px; line-height: 1.25; font-weight: 500; margin: 0 0 12px; letter-spacing: -0.02em; }
+  h2 { font-size: 21px; line-height: 1.35; font-weight: 500; margin: 64px 0 16px; padding-top: 28px; border-top: 1px solid var(--line); letter-spacing: -0.01em; }
+  h3 { font-size: 15px; line-height: 1.5; font-weight: 500; margin: 30px 0 8px; }
+  h4 { font-size: 13px; font-weight: 500; margin: 20px 0 6px; color: var(--ink-2); }
+  p { margin: 8px 0; color: var(--ink-2); }
+  ul, ol { margin: 8px 0; padding-left: 20px; color: var(--ink-2); }
+  li { margin: 4px 0; }
+  code { font-family: var(--mono); font-size: 12px; background: #f0f0f4; color: var(--ink); padding: 1px 5px; border-radius: 4px; }
+  pre { background: #17171b; color: #e8e8ee; padding: 16px 18px; border-radius: 8px; overflow: auto; font-family: var(--mono); font-size: 12px; line-height: 1.66; margin: 12px 0; }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  strong { font-weight: 500; color: var(--ink); }
+  .num { font-variant-numeric: tabular-nums; }
+
+  .doc-head { border-bottom: 1px solid var(--line); padding-bottom: 28px; }
+  .eyebrow { font-size: 12px; color: var(--ink-3); margin: 0 0 10px; }
+  .lede { font-size: 16px; line-height: 1.7; color: var(--ink-2); max-width: 780px; }
+  .meta { font-size: 12px; color: var(--ink-3); margin-top: 16px; }
+  .meta span { margin-right: 18px; }
+
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-top: 28px; }
+  .summary div { background: var(--card); padding: 16px 18px; }
+  .summary b { display: block; font-size: 26px; line-height: 1.2; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .summary span { display: block; font-size: 12px; color: var(--ink-3); margin-top: 3px; }
+  .summary .lead b { color: var(--accent); }
+
+  .toc { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 26px; font-size: 13px; }
+  .toc a { color: var(--ink-2); }
+  .toc a:hover { color: var(--accent); }
+
+  .callout { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 13px 17px; border-radius: 0 8px 8px 0; margin: 18px 0; color: var(--ink-2); }
+  .callout.warn { border-color: var(--warning); background: #fdf6e9; }
+  .callout.danger { border-color: var(--danger); background: #fdf0ef; }
+  .callout.ok { border-color: var(--success); background: #edf7f1; }
+  .callout b { color: var(--ink); font-weight: 500; }
+  .callout p:first-child { margin-top: 0; }
+  .callout p:last-child { margin-bottom: 0; }
+
+  table { width: 100%; border-collapse: collapse; margin: 14px 0 6px; font-size: 13px; }
+  th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--ink-3); font-weight: 500; font-size: 12px; border-bottom-color: var(--line); }
+  td { color: var(--ink-2); }
+  td:first-child, th:first-child { padding-left: 0; }
+  td:last-child, th:last-child { padding-right: 0; }
+  tr:last-child td { border-bottom: none; }
+  td.id { width: 34px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-4); white-space: nowrap; }
+  td.loc { width: 190px; font-family: var(--mono); font-size: 11px; line-height: 1.5; color: var(--ink-3); word-break: break-all; }
+  td.sev { width: 52px; white-space: nowrap; font-size: 12px; }
+  .sev-p0 { color: var(--danger); }
+  td.dir-label { width: 72px; white-space: nowrap; font-size: 12px; color: var(--ink-3); }
+  .sev-p1 { color: var(--warning); }
+  .sev-p2 { color: var(--ink-3); }
+
+  .spec { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 16px 0; }
+  .spec h4 { margin-top: 0; }
+  .spec-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .spec-note { font-size: 12px; color: var(--ink-3); margin-top: 10px; }
+  .swatch { display: inline-flex; align-items: center; justify-content: center; min-width: 132px; height: 34px; padding: 0 10px; border-radius: 6px; font-size: 12px; border: 1px solid transparent; }
+  .ratio { font-family: var(--mono); font-size: 12px; color: var(--ink-3); }
+
+  .bar-row { display: grid; grid-template-columns: 110px 1fr 84px; align-items: center; gap: 12px; margin: 7px 0; font-size: 12px; color: var(--ink-2); }
+  .bar { height: 22px; border-radius: 4px; background: #e9e9ee; position: relative; }
+  .bar i { position: absolute; inset: 0 auto 0 0; background: #c9c9d1; border-radius: 4px; }
+  .bar em { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: var(--ink-2); }
+
+  .radius-row { display: flex; gap: 18px; align-items: flex-end; }
+  .radius-box { width: 92px; height: 58px; background: #fff; border: 1px solid #cfcfd6; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
+
+  .status-row { display: flex; gap: 22px; flex-wrap: wrap; align-items: center; font-size: 12px; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #c58a12; margin-right: 6px; }
+  .pill { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; border: 1px solid #e6d3a8; background: #fdf6e9; color: #935b00; font-size: 11px; }
+  .pill.alt { border-color: #e3e3e8; background: #f4f4f6; color: var(--ink-3); }
+
+  .schematic { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 16px 0; }
+  .pane { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .pane-title { font-size: 11px; color: var(--ink-3); padding: 8px 12px; border-bottom: 1px solid var(--line-2); background: #fafafb; }
+  .pane-body { padding: 12px; }
+  .wire { border: 1px dashed #d3d3da; border-radius: 5px; padding: 6px 8px; font-size: 11px; color: var(--ink-3); margin: 5px 0; }
+  .wire.strong { border-style: solid; border-color: #c3c3cc; color: var(--ink-2); }
+  .wire.accent { border-color: #b6c9e4; background: #f4f8fd; color: #2863ab; }
+  .wire.dim { opacity: 0.55; }
+  .wire-line { display: flex; gap: 5px; flex-wrap: wrap; }
+  .chip { border: 1px solid #d8d8df; border-radius: 4px; padding: 1px 5px; font-size: 10.5px; color: var(--ink-3); background: #fff; }
+  .chip.solid { background: #17171b; color: #fff; border-color: #17171b; }
+
+  .steps { display: flex; align-items: flex-start; gap: 0; margin: 8px 0 4px; }
+  .step { width: 72px; text-align: center; font-size: 10.5px; color: var(--ink-3); }
+  .step b { display: flex; width: 22px; height: 22px; margin: 0 auto 5px; border-radius: 50%; border: 1px solid #d3d3da; align-items: center; justify-content: center; font-size: 10px; font-weight: 400; color: var(--ink-3); background: #fff; }
+  .step.done b { background: #17171b; border-color: #17171b; color: #fff; }
+  .step.current b { background: #eef3fa; border-color: #b6c9e4; color: #2863ab; box-shadow: 0 0 0 5px #f4f8fd; }
+  .step-line { flex: 1; height: 1px; background: #dcdce2; margin-top: 11px; min-width: 12px; }
+
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+  .three-col { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .cardlet { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .cardlet p { margin: 4px 0; font-size: 12.5px; }
+  .cardlet b { font-weight: 500; color: var(--ink); }
+
+  .phase { display: grid; grid-template-columns: 110px 1fr; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--line-2); }
+  .phase:last-child { border-bottom: none; }
+  .phase-label { font-size: 12px; color: var(--ink-3); }
+  .phase-label b { display: block; font-size: 13px; font-weight: 500; color: var(--ink); margin-bottom: 2px; }
+
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li { padding-left: 24px; position: relative; margin: 7px 0; }
+  .checklist li::before { content: ""; position: absolute; left: 0; top: 7px; width: 11px; height: 11px; border: 1px solid #b9b9c2; border-radius: 3px; }
+
+  .doc-foot { margin-top: 72px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-3); }
+
+  @media (max-width: 820px) {
+    main { padding: 40px 20px 80px; }
+    .summary { grid-template-columns: 1fr 1fr; }
+    .schematic, .two-col, .three-col { grid-template-columns: 1fr; }
+    td.loc { display: none; }
+    th:nth-child(2) { display: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+
+<header class="doc-head">
+  <p class="eyebrow">界面审查 · 2026-11-30 · 桌面端</p>
+  <h1>DevPilot 界面审查：问题与优化方案</h1>
+  <p class="lede">
+    对问题列表、问题详情、项目、复盘、设置、命令面板与全部弹窗做逐页审查。
+    结论先说：这不是一份“AI 味”很重的界面——没有渐变、发光、表情符号和大字重标题；真正的问题是
+    设计系统在多个页面之间漂移，以及最核心的“修复运行”页面没有把信息组织成它可以成为的样子。
+  </p>
+  <div class="meta">
+    <span>范围：8 组视图、4 类弹窗、约 8,900 行 renderer 源码</span>
+    <span>方法：逐页读实现与 token，实测颜色对比度；未运行截图，结论以源码为准</span>
+  </div>
+
+  <div class="summary">
+    <div class="lead"><b>40</b><span>记录问题</span></div>
+    <div><b>5</b><span>阻断（先修）</span></div>
+    <div><b>22</b><span>重要（结构）</span></div>
+    <div><b>13</b><span>打磨（细节）</span></div>
+  </div>
+
+  <nav class="toc">
+    <a href="#direction">01 方向</a>
+    <a href="#global">02 全局与壳层</a>
+    <a href="#issues">03 问题列表</a>
+    <a href="#detail">04 问题详情</a>
+    <a href="#projects">05 项目</a>
+    <a href="#postmortems">06 复盘</a>
+    <a href="#settings">07 设置</a>
+    <a href="#dialogs">08 面板与弹窗</a>
+    <a href="#plan">09 九道工序</a>
+    <a href="#roadmap">10 优先级</a>
+    <a href="#tokens">11 Token 补丁</a>
+  </nav>
+</header>
+
+<section id="direction">
+  <h2>01 · 结论与设计方向</h2>
+
+  <p>
+    现有界面的底层是干净的：石墨中性色、单一蓝色强调、4px 网格、无渐变无阴影滥用。
+    问题出在三处：<strong>同一个概念在不同页面用不同规格表达</strong>（页头、圆角、状态、标题）；
+    <strong>信息归属不清</strong>（同一信息在页头、属性栏、列表里重复，主按钮出现两次）；
+    以及<strong>核心运行页缺少一个值得记住的时刻</strong>。因此不建议重做视觉风格，建议做一次“收口”。
+  </p>
+
+  <div class="callout">
+    <p><b>三条总原则</b></p>
+    <p>1. 一个概念只允许一种表达：页头一种高度、状态一种组件、卡片一种圆角、主按钮每屏一个。</p>
+    <p>2. 动作跟着对象走：批准放在方案卡里，合并放在完成卡里，页面头部只保留导航级动作与溢出菜单。</p>
+    <p>3. 把丰富度集中到一个时刻：修复运行带与 diff，而不是继续给 chrome 加装饰。</p>
+  </div>
+
+  <h3>设计方向（五句话）</h3>
+  <table>
+    <tr>
+      <td class="dir-label">产品</td>
+      <td>给单个开发者的本地修复工作台：从 Sentry 问题到方案审批、改代码、自测与 diff 的闭环。</td>
+    </tr>
+    <tr>
+      <td class="dir-label">性格</td>
+      <td>精确、克制、可信。像一个值班工程师的工具，不热情，也不冷漠。</td>
+    </tr>
+    <tr>
+      <td class="dir-label">世界</td>
+      <td>夜间值班的终端与仪表：石墨灰表面、一种蓝、等宽编号。世界感只出现在强调色、编号与运行带上。</td>
+    </tr>
+    <tr>
+      <td class="dir-label">时刻</td>
+      <td>① 修复运行带：步骤、当前活动、耗时与成本组成一条“飞行记录仪”；② diff：本次修复的产物，用真正的双行号与文件节奏呈现。</td>
+    </tr>
+    <tr>
+      <td class="dir-label">签名</td>
+      <td>8 位任务编号 + 步骤连接线。详情页头、运行卡、全屏日志、合并结果共用同一组 mono 编号与同一条节奏。</td>
+    </tr>
+  </table>
+
+  <p>
+    方向不需要新增颜色、图片或字体。它要求的是删减：删掉重复标题、重复按钮、重复状态、装饰图标，
+    把省下来的注意力交给运行带和 diff。
+  </p>
+</section>
+
+<section id="global">
+  <h2>02 · 全局与壳层</h2>
+
+  <table>
+    <thead><tr><th>编号</th><th>位置</th><th>问题</th><th>影响</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="id">01</td>
+        <td class="loc">title-bar.tsx:38<br />issues-view.tsx:135<br />projects-view.tsx:112<br />settings-view.tsx:53</td>
+        <td><strong>标题重复四处。</strong>窗口标题栏显示“问题 / 项目 / 复盘 / 设置”，页面头部再写一遍同样的字；设置页导航面板还有第三遍“设置”。</td>
+        <td>每屏最醒目的位置被低信息量文字占用，页面看起来像还没做完。</td>
+        <td>标题只保留一个归属：列表页由页头负责，窗口标题栏改为面包屑或仅保留控制；设置页删掉导航里的 h2 与内容页的面包屑。</td>
+      </tr>
+      <tr>
+        <td class="id">02</td>
+        <td class="loc">issues-view.tsx:134<br />postmortems-view.tsx:131<br />settings-view.tsx:52<br />projects-view.tsx:110</td>
+        <td><strong>页头三种规格。</strong>问题/复盘/设置是 48px + 16px semibold；项目是 56px + 18px medium；详情页又是另一套。</td>
+        <td>切换模块时页面“抖”一下，用户会感觉四个页面像四个人做的。</td>
+        <td>统一为 52px 高、左右 24px、标题 18/26 medium；副标题 12/16 ink-3。详情页头单独定义，但标题级别一致。</td>
+      </tr>
+      <tr>
+        <td class="id">03</td>
+        <td class="loc">App.tsx:182</td>
+        <td><strong>“窗口中的窗口”。</strong>主内容区再包一层 8px 圆角、带边框和手写阴影的容器，外面还有 6px 内边距。</td>
+        <td>多出两层边框与 12px 空白；内层卡片半径 12 大于外层 8，嵌套半径反转；手写阴影绕过了 token。</td>
+        <td>去掉内层容器，让页面直接铺满工作区；若保留，外层 12、内层卡片 8，并使用 <code>shadow-card</code>。</td>
+      </tr>
+      <tr>
+        <td class="id">04</td>
+        <td class="loc">card.tsx:15<br />section-card.tsx:11<br />verify-card.tsx:37<br />settings-view.tsx:344<br />dialog.tsx:32</td>
+        <td><strong>圆角 8 与 12 混用。</strong>Card 是 12，SectionCard、自测卡、统计卡是 8，对话框是 12，菜单是 8。</td>
+        <td>同类容器看着不同类；用户说不清为什么，但会觉得“不整齐”。</td>
+        <td>定三层：控件/菜单 8，卡片 12，对话框 16。删除 <code>rounded-lg</code> 的卡片用法。</td>
+      </tr>
+      <tr>
+        <td class="id">05</td>
+        <td class="loc">rail.tsx:41<br />title-bar.tsx:23<br />stepper.tsx:204<br />status-icon.tsx<br />severity-icon.tsx<br />agent-mark.tsx</td>
+        <td><strong>图标体系混用。</strong>lucide 出现 12 / 13.5 / 14 / 16 / 18 五种尺寸；状态与严重度是自绘 SVG，线宽 1.5–1.8；步骤勾是 2.2；品牌标 1.7。</td>
+        <td>同一行里图标视觉重量不一致，界面显得毛躁。</td>
+        <td>统一 lucide，尺寸只保留 14（行内）/ 16（控件）/ 18（导航），线宽 1.5；自绘的状态与严重度按同一光学尺寸重画。</td>
+      </tr>
+      <tr>
+        <td class="id sev-p0">06</td>
+        <td class="loc">tokens.css:22–29<br />plan-review.tsx:123<br />verify-card.tsx:15<br />postmortem-detail-view.tsx:28</td>
+        <td><strong>语义色小字对比度不足。</strong>实测：warning 文字/底 2.31:1，success 3.12:1，danger 4.37:1，text-faint 3.0:1；这些都用在 11–12px 的徽章与提示上。</td>
+        <td>浅色模式下“中置信度”“根因已验证”“草稿”等关键状态读不清，属于可用性问题。</td>
+        <td>新增 <code>--warning-ink / --success-ink / --danger-ink</code> 三枚专用于“软底上的文字”，实测可达 5.1–5.5:1；text-faint 只留给占位与禁用。</td>
+      </tr>
+      <tr>
+        <td class="id">07</td>
+        <td class="loc">全 renderer（91 处 text-micro）<br />issue-detail-view.tsx:331</td>
+        <td><strong>字号分布失衡。</strong>11px 出现 91 次，中文注释与时间也用它；详情标题是一次性的 28/34，不在 token 里。</td>
+        <td>中文在 11px 下发虚；一次性字号让标题与其他屏幕脱节。</td>
+        <td>中文最小 12px；11px 仅用于 mono 编号、keycap 与英文元数据；详情标题改为 24/32，纳入 <code>--text-display</code>。</td>
+      </tr>
+      <tr>
+        <td class="id">08</td>
+        <td class="loc">issue-list.tsx:161<br />projects-view.tsx:267</td>
+        <td><strong>键盘焦点与 hover 不可区分。</strong>表格行与项目行用 <code>outline-none</code>，焦点只把背景变成与 hover 相同的颜色。</td>
+        <td>键盘用户无法判断焦点在哪，尤其在一长串行里。</td>
+        <td>焦点态加一条 2px 内嵌 accent 左线或 1px accent 内描边；hover 只变背景，两者必须能同时区分。</td>
+      </tr>
+      <tr>
+        <td class="id">09</td>
+        <td class="loc">badge.tsx<br />tokens.css:30<br />postmortem-card.tsx:20<br />App.tsx:193</td>
+        <td><strong>设计系统残留。</strong><code>Badge</code> 组件无人使用；<code>--violet</code>、<code>text-display</code>、<code>text-body-lg</code> 未用；复盘状态样式在两个文件里各写一遍；toast 用 sonner richColors 自带配色。</td>
+        <td>同一状态会随手改出两套颜色；以后每个新页面都继续复制。</td>
+        <td>抽出唯一的 <code>StatusBadge</code> 与 <code>SeverityMark</code>；删掉死 token；toast 明确指定成功/警告/危险色。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="spec">
+    <h4>实测对比度（浅色，白底与软底）</h4>
+    <div class="spec-row">
+      <span class="swatch" style="background:#fdf6e9;color:#de9300;border-color:#f0d5a8">警告文字 / 软底</span>
+      <span class="ratio">2.31:1</span>
+      <span class="swatch" style="background:#edf7f1;color:#00a159;border-color:#b7e4c8">成功文字 / 软底</span>
+      <span class="ratio">3.12:1</span>
+      <span class="swatch" style="background:#fdf0ef;color:#df202e;border-color:#f2c6c1">危险文字 / 软底</span>
+      <span class="ratio">4.37:1</span>
+      <span class="swatch" style="background:#fff;color:#94949b">text-faint / 白</span>
+      <span class="ratio">3.00:1</span>
+    </div>
+    <div class="spec-row" style="margin-top:10px">
+      <span class="swatch" style="background:#fdf6e9;color:#935b00;border-color:#e6d3a8">建议 warning-ink</span>
+      <span class="ratio">5.11:1</span>
+      <span class="swatch" style="background:#edf7f1;color:#0b7643;border-color:#b7e4c8">建议 success-ink</span>
+      <span class="ratio">5.24:1</span>
+      <span class="swatch" style="background:#fdf0ef;color:#be222a;border-color:#f2c6c1">建议 danger-ink</span>
+      <span class="ratio">5.55:1</span>
+    </div>
+    <p class="spec-note">小字（≤14px）必须过 4.5:1。语义色作为图标或描边时可以用原色，作为文字时必须用 ink 变体。</p>
+  </div>
+
+  <div class="spec">
+    <h4>页头高度与标题级别</h4>
+    <div class="bar-row"><span>窗口标题栏</span><span class="bar"><i style="width:29%"></i><em>40px</em></span><span class="num">10</span></div>
+    <div class="bar-row"><span>问题 / 复盘 / 设置</span><span class="bar"><i style="width:34%"></i><em>48px · 16 semibold</em></span><span class="num">12</span></div>
+    <div class="bar-row"><span>项目</span><span class="bar"><i style="width:40%"></i><em>56px · 18 medium</em></span><span class="num">14</span></div>
+    <p class="spec-note">三套规格。建议收敛为 52px + 18/26 medium，详情页头另定但标题同级别。</p>
+  </div>
+
+  <div class="spec">
+    <h4>圆角现状与建议</h4>
+    <div class="radius-row">
+      <div class="radius-box" style="border-radius:8px">8 · 控件/菜单</div>
+      <div class="radius-box" style="border-radius:12px">12 · 卡片</div>
+      <div class="radius-box" style="border-radius:16px">16 · 对话框</div>
+    </div>
+    <p class="spec-note">现状：卡片同时存在 8 与 12；外层工作区 8、内层卡片 12，嵌套反转。按“外大内小”统一。</p>
+  </div>
+
+  <div class="callout warn">
+    <p><b>关于严重度颜色</b>：<code>severity-icon.tsx:13–19</code> 里 high 与 medium 都指向 <code>text-warning</code>，颜色完全相同，只有柱数不同；critical 红、low 蓝、info 灰，一共五种色相。建议只保留“临界=危险色”，其余用 ink-2 文字 + 柱数表达，避免五色彩虹。</p>
+  </div>
+</section>
+
+<section id="issues">
+  <h2>03 · 问题列表</h2>
+
+  <table>
+    <thead><tr><th>编号</th><th>位置</th><th>问题</th><th>影响</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="id">10</td>
+        <td class="loc">issues-view.tsx:134–180</td>
+        <td><strong>工具栏过载。</strong>48px 内塞入标题、计数、208px 搜索、两个下拉、同步按钮。</td>
+        <td>窗口变窄时搜索先被挤，筛选器与按钮没有明确的层级；扫视时找不到“先看哪里”。</td>
+        <td>tab 行承担主筛选；工具栏只留搜索与“同步”图标按钮；项目/严重度收进一个“筛选”按钮，激活时显示已选条件数。</td>
+      </tr>
+      <tr>
+        <td class="id">11</td>
+        <td class="loc">issues-view.tsx:136<br />issues-view.tsx:206</td>
+        <td><strong>计数两套口径。</strong>标题旁是当前返回条数，tab 上是 stats 的全局计数；两者会不一致。</td>
+        <td>用户看到“问题 13”和“全部问题 48”，不知道哪个是真的。</td>
+        <td>tab 计数用同一筛选结果集；删掉标题旁的药丸计数，或改成“筛选后 13 / 共 48”的安静文字。</td>
+      </tr>
+      <tr>
+        <td class="id sev-p0">12</td>
+        <td class="loc">issue-list.tsx:109</td>
+        <td><strong>空状态文案指向错误位置。</strong>“可在「设置 → 数据源」中配置”，但数据源实际在项目编辑面板里。</td>
+        <td>用户按提示找不到入口，直接卡死。</td>
+        <td>改为“问题由数据源自动同步；在项目 → 数据源 · Sentry 中配置”。并给一个“打开项目”次级按钮。</td>
+      </tr>
+      <tr>
+        <td class="id">13</td>
+        <td class="loc">issue-list.tsx:211–235</td>
+        <td><strong>行内操作常驻。</strong>每一行都显示“编辑”文字按钮 + 删除图标，占据 112px 固定列。</td>
+        <td>表格被低频动作占满，标题可读宽度减少；视觉上每行都在“喊”。</td>
+        <td>操作区默认隐藏，hover / focus-within / 选中时出现“编辑 + 更多”；删除进更多菜单。</td>
+      </tr>
+      <tr>
+        <td class="id">14</td>
+        <td class="loc">issue-list.tsx:119–140</td>
+        <td><strong>表头与行状态没有分开。</strong>表头 36px、行 62px、选中与 hover 同色；没有“当前值 / 选中 / 焦点”三态区分。</td>
+        <td>长列表里鼠标扫过会留下“假选中”的感觉。</td>
+        <td>表头 36、行 56；hover #f7f7f9，选中 #eef3fa（accent-soft），焦点 accent 内描边——三态各自可辨。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><strong>保留</strong>：状态列用图标 + 文字而非彩色胶囊，是对的；严重度用柱形而非色块，也是对的。问题不是“有颜色”，而是颜色有五种。</p>
+</section>
+
+<section id="detail">
+  <h2>04 · 问题详情（核心页）</h2>
+
+  <p>这是使用时间最长、问题最集中的页面。当前结构是“页头 + 运行卡 + 属性栏”，但页头把状态、项目、编号、六个元数据、两个主按钮和标题全塞在一起；运行卡里的步骤条又把同样的状态说了一遍。</p>
+
+  <div class="schematic">
+    <div class="pane">
+      <div class="pane-title">现状：页头（信息过载，主按钮 ×2）</div>
+      <div class="pane-body">
+        <div class="wire-line"><span class="chip">修复中</span><span class="chip">项目</span><span class="chip">DEV-123</span><span class="chip solid">取消运行</span><span class="chip solid">批准并执行</span></div>
+        <div class="wire strong" style="margin-top:8px">28px 标题，占两行</div>
+        <div class="wire">严重度 高 · 来源 Sentry · 创建于 11-29 18:22 · 触发 自动 · 执行 4 分 12 秒 · 成本 ¥0.42</div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="pane-title">建议：页头只回答“我在看什么”</div>
+      <div class="pane-body">
+        <div class="wire-line"><span class="chip solid">批准并执行</span><span class="chip">取消</span><span class="chip">更多</span></div>
+        <div class="wire strong" style="margin-top:8px">24px 标题</div>
+        <div class="wire">DEV-123 · 项目 · 最近出现 3 分钟前</div>
+        <div class="wire dim">状态、成本、耗时移到运行卡头部</div>
+      </div>
+    </div>
+  </div>
+
+  <table>
+    <thead><tr><th>编号</th><th>位置</th><th>问题</th><th>影响</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="id sev-p0">15</td>
+        <td class="loc">issue-detail-view.tsx:268–290<br />plan-review.tsx:159–169<br />run-steps.tsx:131–139</td>
+        <td><strong>双主按钮。</strong>“批准并执行”同时在页头与方案卡里；“重新修复”同时在页头与运行卡里。</td>
+        <td>同一动作两个入口，用户会犹豫；也容易重复提交或误以为两件事不同。</td>
+        <td>动作跟着对象：批准只留在方案卡底部操作条；重新修复只留在运行卡头部；页头在待审批时只保留“取消运行”和溢出菜单。</td>
+      </tr>
+      <tr>
+        <td class="id">16</td>
+        <td class="loc">issue-detail-view.tsx:331–389</td>
+        <td><strong>页头信息过载且与属性栏重复。</strong>严重度、来源、项目在页头与右侧属性栏各出现一次；触发、执行、成本是运行数据，却放在问题页头。</td>
+        <td>扫视顺序被打断；同一信息两处维护，容易不一致。</td>
+        <td>页头只留：编号 · 项目 · 最近出现。严重度/来源归属性栏；触发/耗时/成本归运行卡头部。</td>
+      </tr>
+      <tr>
+        <td class="id">17</td>
+        <td class="loc">issue-detail-view.tsx:331<br />issue-detail-view.tsx:394<br />plan-review.tsx:144<br />postmortem-detail-view.tsx:184</td>
+        <td><strong>三套内容宽度。</strong>页头 920、正文 1040、方案卡 840、复盘 860。</td>
+        <td>大屏上左对齐参差，看起来像几个独立模块拼在一起。</td>
+        <td>详情正文一个宽度：960（属性栏 300 时内容 660，可自适应）。卡内不再设 <code>max-w</code>，由外层控制。</td>
+      </tr>
+      <tr>
+        <td class="id">18</td>
+        <td class="loc">stepper.tsx:37–47<br />stepper.tsx:225–231<br />labels.ts FLOW_STEPS</td>
+        <td><strong>步骤条的语义与噪声。</strong>把“问题”当作第一步，和“方案/修复/自测/完成”并列；当前节点有一圈 <code>ring-4</code> 光晕；每个节点下还有一条透明选中条。</td>
+        <td>“问题”不是执行步骤；光晕与透明条制造了四条横线，视觉上比信息更响。</td>
+        <td>步骤从“方案”开始；“问题背景”放在运行卡上方，作为上下文而不是步骤。当前节点用实心 accent 圆，去掉光晕与透明条，选中只用下方 2px 线。</td>
+      </tr>
+      <tr>
+        <td class="id">19</td>
+        <td class="loc">plan-review.tsx:112–141<br />plan-review.tsx:151–158</td>
+        <td><strong>方案卡两个折叠入口。</strong>卡头按钮和“查看完整方案”按钮控制同一个面板。</td>
+        <td>两个控件做同一件事，用户会以为它们不同。</td>
+        <td>只保留卡头折叠；把“查看完整方案”换成“批准并执行”的操作条，放在摘要下方。</td>
+      </tr>
+      <tr>
+        <td class="id sev-p1">20</td>
+        <td class="loc">run-steps.tsx:288–296<br />run-steps.tsx:404–423</td>
+        <td><strong>修复步骤空心化。</strong>执行阶段的内容只有一句“Agent 正在修改代码，下方是日志”，真正的活动藏在另一个 tab 的 12px 日志里。</td>
+        <td>用户最想知道“它现在在做什么、改了哪些文件、还有多久”，页面却只给一句等待语。</td>
+        <td>把修复步骤做成签名时刻：当前工具与目标（mono 一行）、已运行时长、已改文件数；下方是工具调用时间线（折叠），日志退为第三层。</td>
+      </tr>
+      <tr>
+        <td class="id">21</td>
+        <td class="loc">verify-card.tsx:32–52</td>
+        <td><strong>自测判定文案不准确。</strong>baseline 通过、verify 通过时显示“结果可疑”；标题混用“修改前 · baseline / 修改后 · test”。</td>
+        <td>把“没有回归”的正常情况说成可疑，误导判断。</td>
+        <td>四种结果分开命名：根因已验证 / 仍有失败 / 无回归 / 未运行。标题改为“修改前（基线）/ 修改后（测试）”，命令名用 mono 小字。</td>
+      </tr>
+      <tr>
+        <td class="id sev-p0">22</td>
+        <td class="loc">diff-view.tsx:117–119</td>
+        <td><strong>diff 行号是数组序号，不是文件行号。</strong>左侧显示 1、2、3…，与真实文件行无关；文件头不粘性，长 diff 里不知道在看哪个文件。</td>
+        <td>用户会把序号当行号引用，产生错误沟通；这是产物页面的正确性问题。</td>
+        <td>解析 hunk 头，显示旧/新双行号；文件头 sticky；行号列 40px、等宽右对齐；增删用 2px 左线与柔色底。</td>
+      </tr>
+      <tr>
+        <td class="id">23</td>
+        <td class="loc">log-stream.tsx:137–148<br />log-stream.tsx:159–168<br />run-steps.tsx:588</td>
+        <td><strong>日志可读性弱。</strong>Agent 消息 12px、工具 11px；每行时间右对齐造成锯齿；全屏日志复制了一套窗口标题栏（76px 左侧留白）。</td>
+        <td>长时间阅读成本高；全屏层看起来像第二个应用。</td>
+        <td>消息 13/20、工具 12/18；时间移到左侧 44px 固定槽；全屏层只保留一条 40px 工具条，不再复刻窗口 chrome。</td>
+      </tr>
+      <tr>
+        <td class="id">24</td>
+        <td class="loc">postmortems-view.tsx:300<br />postmortem-detail-view.tsx:119<br />postmortem-card.tsx:80</td>
+        <td><strong>复盘状态三种表达。</strong>列表是圆点 + 文字，详情是描边胶囊，运行卡又是另一种胶囊；<code>STATUS_CLASS</code> 在两个文件重复。</td>
+        <td>同一状态在不同位置颜色与形状不同，用户需要重新学习。</td>
+        <td>一个 <code>StatusBadge</code>：小圆点 + 文字，软底只用于详情页头；列表与运行卡用同一组件。</td>
+      </tr>
+      <tr>
+        <td class="id">25</td>
+        <td class="loc">issue-edit-dialog.tsx:108–114<br />CLAUDE.md 问题详情说明</td>
+        <td><strong>“项目”字段只读，与产品说明冲突。</strong>弹窗写“由数据源绑定，不可修改”，但文档描述“修改走编辑问题弹窗（严重度 + projectId）”；只读框还是 36px 高，和 32px 输入不一致。</td>
+        <td>产品行为与文档不一致；用户想改绑时无路可走。</td>
+        <td>二选一：要么恢复可改绑（Dropdown，带“由数据源绑定”提示），要么更新文档并明确“未绑定项目时才能选择”。控件高度统一 32px。</td>
+      </tr>
+      <tr>
+        <td class="id">26</td>
+        <td class="loc">properties-panel.tsx:133–145</td>
+        <td><strong>属性栏里放主命令。</strong>“在 Finder 打开 worktree”是整宽 ghost 按钮，和元数据同级。</td>
+        <td>元数据卡里出现动作，打破“右栏只读”的预期。</td>
+        <td>路径行本身可点击复制；打开目录收进该卡的“更多”或行尾图标按钮。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="spec">
+    <h4>步骤条：现状 vs 建议</h4>
+    <div class="two-col">
+      <div>
+        <div class="steps">
+          <div class="step done"><b>✓</b>问题</div><div class="step-line"></div>
+          <div class="step done"><b>✓</b>方案</div><div class="step-line"></div>
+          <div class="step current"><b>●</b>修复</div><div class="step-line"></div>
+          <div class="step"><b></b>自测</div><div class="step-line"></div>
+          <div class="step"><b></b>完成</div>
+        </div>
+        <p class="spec-note">“问题”被当成步骤；当前节点有光晕；每个节点下还有一条透明条。</p>
+      </div>
+      <div>
+        <div class="steps">
+          <div class="step done"><b>✓</b>方案</div><div class="step-line"></div>
+          <div class="step current"><b>●</b>修复</div><div class="step-line"></div>
+          <div class="step"><b></b>自测</div><div class="step-line"></div>
+          <div class="step"><b></b>完成</div>
+        </div>
+        <p class="spec-note">问题背景放在运行带上方；步骤从方案开始；选中只留 2px 底线。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="projects">
+  <h2>05 · 项目</h2>
+
+  <table>
+    <thead><tr><th>编号</th><th>位置</th><th>问题</th><th>影响</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="id">27</td>
+        <td class="loc">projects-view.tsx:110–125<br />projects-view.tsx:607–653</td>
+        <td><strong>双层标题与六个折叠区块。</strong>页头“项目”+ 面板标题项目名；仓库、命令、权限、自动修复、复盘、数据源六个可折叠段。</td>
+        <td>同一屏两个标题抢层级；表单很长，用户不知道哪些是必填、哪些是高级项。</td>
+        <td>页头只保留“项目”与注册按钮；面板标题并入内容首行（名称 + 路径 + 启用开关）；分三组：仓库与命令 / Agent 权限 / 自动化与数据源，收起态持久化。</td>
+      </tr>
+      <tr>
+        <td class="id">28</td>
+        <td class="loc">projects-view.tsx:156<br />projects-view.tsx:608</td>
+        <td><strong>760 与 880 嵌套冲突。</strong>外层内容区限 760，内层面板又限 880，后者永远不生效。</td>
+        <td>大屏右侧留出大片空白；两列表单被压窄，路径与命令容易截断。</td>
+        <td>一个宽度：840–880；与左侧 300px 列表一起构成主从布局（1440 窗口下内容约 1100）。</td>
+      </tr>
+      <tr>
+        <td class="id sev-p0">29</td>
+        <td class="loc">projects-view.tsx:1021–1035</td>
+        <td><strong>保存栏没有脏状态。</strong>“保存更改”始终可用；切换项目、离开页面会静默丢失修改；底栏还带 <code>backdrop-blur</code>，与静态表单的层级语言不一致。</td>
+        <td>用户以为已保存，实际没有——这是会丢数据的交互问题。</td>
+        <td>跟踪 dirty：无修改时按钮禁用；有修改时页头出现“未保存”，切换项目弹确认；底栏改为不透明 bg-canvas。</td>
+      </tr>
+      <tr>
+        <td class="id">30</td>
+        <td class="loc">projects-view.tsx:785–810<br />merge-dialog.tsx:184<br />merge-dialog.tsx:203</td>
+        <td><strong>控件体系混用。</strong>同一页面里自定义 Dropdown 与原生 Select 并存；合并弹窗又用原生 select 与原生 checkbox。</td>
+        <td>下拉的圆角、行高、键盘行为都不同；原生 checkbox 与应用的 Switch 语言冲突。</td>
+        <td>统一用 Dropdown + Switch/Checkbox 组件；原生控件只保留在不可替代的场景。</td>
+      </tr>
+      <tr>
+        <td class="id">31</td>
+        <td class="loc">projects-view.tsx:900–948</td>
+        <td><strong>数据源操作行对齐错误。</strong>“测试连接 / 同步”按钮用 <code>items-end</code> 对齐到字段底部，实际上对齐到了 hint 的下沿；区块标题还用了“数据源 · Sentry”。</td>
+        <td>按钮比输入框低一截，行看起来是歪的；标题里的“·”与全站标题语法不一致。</td>
+        <td>按钮移到字段组下方的操作条（右对齐），与输入框基线无关；标题改为“Sentry 数据源”。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="postmortems">
+  <h2>06 · 复盘</h2>
+
+  <table>
+    <thead><tr><th>编号</th><th>位置</th><th>问题</th><th>影响</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="id">32</td>
+        <td class="loc">postmortems-view.tsx:136–171</td>
+        <td><strong>页头五个控件。</strong>搜索、整理项目记忆、项目下拉、新增复盘，再加标题与计数；“整理”在未选项目时只是变灰，位置却最显眼。</td>
+        <td>主次不清；用户会先点“整理”然后发现不可用。</td>
+        <td>主按钮只留“新增复盘”；项目筛选与搜索并排；“整理项目记忆”收进项目下拉旁的溢出菜单，选中项目后才出现。</td>
+      </tr>
+      <tr>
+        <td class="id">33</td>
+        <td class="loc">postmortem-detail-view.tsx:137–179</td>
+        <td><strong>详情页头四个动作。</strong>编辑、确认启用/停用、删除（红色文字）同时常驻。</td>
+        <td>删除被放在最显眼的位置之一；状态动作与编辑争夺注意力。</td>
+        <td>头部只留一个状态动作（确认启用 / 停用 / 重新启用）+ 编辑；删除进“更多”菜单。</td>
+      </tr>
+      <tr>
+        <td class="id">34</td>
+        <td class="loc">postmortem-detail-view.tsx:209–247</td>
+        <td><strong>编辑态保存需滚到底。</strong>正文最小 420px，保存/取消在整页最后。</td>
+        <td>长文修改后要滚很久才能保存，容易误以为自动保存。</td>
+        <td>与项目页同款粘性底栏；显示“未保存”状态；⌘S 保存。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="settings">
+  <h2>07 · 设置</h2>
+
+  <table>
+    <thead><tr><th>编号</th><th>位置</th><th>问题</th><th>影响</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="id">35</td>
+        <td class="loc">nav-panel.tsx:36–41<br />settings-view.tsx:52–56</td>
+        <td><strong>“设置”出现三次。</strong>导航面板 h2、面板 SectionLabel、内容页头“设置 / 分区”；导航行只有 28px 高。</td>
+        <td>左侧第一屏被重复文字填满；导航密度高于全站建议值。</td>
+        <td>导航只保留分区列表（去掉 h2 与 SectionLabel 的重复），行高 32；内容页头只显示当前分区名。</td>
+      </tr>
+      <tr>
+        <td class="id">36</td>
+        <td class="loc">settings-view.tsx:286–326</td>
+        <td><strong>运行统计是五张等宽卡片，每张一个装饰图标。</strong>数字 18px semibold；没有对比值。</td>
+        <td>五张同构卡片读起来像模板；图标不携带信息。</td>
+        <td>去掉图标；把成功率作为唯一的“主数字”（24px），其余四项为一行安静的文字指标；有数据时补“较上周”。</td>
+      </tr>
+      <tr>
+        <td class="id">37</td>
+        <td class="loc">settings-view.tsx:237<br />settings-view.tsx:133</td>
+        <td><strong>文案小误。</strong>“浅色为默认，深色与系统主题同步切换”不准确（跟随系统才是同步）；通知说明以“注意：”开头，是填充词。</td>
+        <td>用户对主题行为的预期错误。</td>
+        <td>改为“默认浅色；可跟随系统或固定深色。”；删掉“注意：”。</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="dialogs">
+  <h2>08 · 命令面板与弹窗</h2>
+
+  <table>
+    <thead><tr><th>编号</th><th>位置</th><th>问题</th><th>影响</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="id">38</td>
+        <td class="loc">command-palette.tsx:121–140</td>
+        <td><strong>搜索时项目列表不参与过滤。</strong><code>shouldFilter=false</code>，输入关键字后项目仍全部列出；也没有复盘结果。</td>
+        <td>结果区出现与查询无关的内容，降低信任；一级模块缺失。</td>
+        <td>项目按 name/path 过滤；增加“复盘”分组（标题 + 项目）；空查询时才展示“动作”。</td>
+      </tr>
+      <tr>
+        <td class="id">39</td>
+        <td class="loc">dialog.tsx:32<br />dropdown.tsx:64<br />menu.tsx:30<br />tooltip.tsx:22</td>
+        <td><strong>浮层规格不统一。</strong>对话框 12px 圆角 + float 阴影；菜单/下拉 8px + menu 阴影；tooltip 用反色底。</td>
+        <td>浮层之间缺少家族感；阴影深浅不一。</td>
+        <td>对话框 16、菜单/下拉 8；两种阴影（float / menu）明确对应层级；tooltip 保持反色但圆角 6。</td>
+      </tr>
+      <tr>
+        <td class="id">40</td>
+        <td class="loc">App.tsx:190–196</td>
+        <td><strong>toast 使用 sonner 自带配色。</strong><code>richColors</code> 会引入一套与 token 无关的红绿。</td>
+        <td>成功/失败提示与应用整体色调脱节。</td>
+        <td>关闭 richColors，用 <code>--success-ink</code> / <code>--danger-ink</code> 显式指定图标与文字色。</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout ok">
+    <p><b>做得好的部分</b>：命令面板的 32px 行高、输入 44px、分组表头 11px，密度是对的；删除弹窗都写清了不可撤销与副作用；全屏日志支持 Esc 收起。这些保持。</p>
+  </div>
+</section>
+
+<section id="plan">
+  <h2>09 · 优化方案（按九道工序）</h2>
+
+  <h3>1. 间距</h3>
+  <ul>
+    <li>保持 4px 网格；把大量 <code>gap-2.5</code>（10px）与 <code>gap-1.5</code>（6px）在“组与组之间”改为 8/12/16；2px 只用于图标与文字的微调。</li>
+    <li>页头 52；卡片内边距 20；页面左右 24；区块间距 16；表格头 36、行 56；导航行 32–36，图标一列 16px，标签 8px 间距。</li>
+    <li>卡片头统一 <code>min-height: 48px; padding: 12px 16px</code>；项目折叠区块头同规格。</li>
+  </ul>
+
+  <h3>2. 颜色</h3>
+  <ul>
+    <li>保留石墨中性色与单一蓝 <code>--accent</code>；chrome 不再增加任何色相。</li>
+    <li>新增三枚“软底文字”token（见附录），替换全部语义文字；<code>--text-3</code> 提到 0.54，保证 12px 也有 5:1。</li>
+    <li>严重度只保留 critical 的危险色；high/medium/low/info 用 ink-2 + 柱数 + 文字。</li>
+    <li>深色模式去掉 raised 卡片阴影，用 surface 台阶 + hairline 表达层级。</li>
+  </ul>
+
+  <h3>3. 图标</h3>
+  <ul>
+    <li>只用 lucide；尺寸 14 / 16 / 18，线宽统一 1.5；自绘的 StatusIcon、SeverityIcon 按 16 视窗重画。</li>
+    <li>删掉统计卡、区块标题旁不携带信息的图标；保留 Agent 标记，但缩到 14px 并只出现一次/条消息。</li>
+    <li>图标颜色只取文字角色（ink-2 / ink-3），不再单独上色。</li>
+  </ul>
+
+  <h3>4. 文案</h3>
+  <ul>
+    <li>修正空状态的数据源路径；删除“注意：”；“结果可疑”改为“无回归”；主题说明改为准确表述。</li>
+    <li>标题不用“·”拼接：把“数据源 · Sentry”改成“Sentry 数据源”。</li>
+    <li>按钮用动词，不加省略号：“合并到分支”代替“合并…”；对话框标题保持名词短语。</li>
+    <li>技术名词保留英文，但首次出现给中文：修改前（基线）、修改后（测试）。</li>
+  </ul>
+
+  <h3>5. 字体</h3>
+  <ul>
+    <li>新增 <code>--text-display: 24/32</code>，用于问题详情标题；删除 28px 一次性值。</li>
+    <li>字重只用 400/500，600 仅页面标题；卡片标题从 semibold 降到 medium。</li>
+    <li>中文最小 12px；11px 只给 mono 编号、keycap 与英文元数据；所有数字 <code>tabular-nums</code>。</li>
+    <li>编号、分支、成本统一 Geist Mono；不要在同一行混两种 mono 字号。</li>
+  </ul>
+
+  <h3>6. 布局</h3>
+  <ul>
+    <li>删除 App.tsx 的内层“窗口”，或统一为外层 12 / 卡片 8；详情正文一个宽度 960，表单一个宽度 840。</li>
+    <li>页面标题只出现一次：窗口标题栏负责上下文，页头负责 h1，设置页不再重复。</li>
+    <li>问题详情：页头（标题 + 3 项元数据 + 溢出菜单）→ 运行卡（编号/状态/耗时/成本 + 步骤带 + 步骤内容 + 分层 tab）→ 属性栏（只读元数据）。</li>
+    <li>问题列表：tab 为主筛选，工具栏为搜索 + 筛选 + 同步；操作列 hover 出现。</li>
+  </ul>
+
+  <h3>7. 细节</h3>
+  <ul>
+    <li>圆角三层：控件/菜单 8、卡片 12、对话框 16；嵌套保持“外大内小”。</li>
+    <li>状态统一为 <code>StatusBadge</code>（圆点 + 文字）；计数改为安静文字，不再用胶囊。</li>
+    <li>表格三态：表头、hover、选中、键盘焦点各自可辨；焦点加 accent 内描边。</li>
+    <li>diff：双行号、sticky 文件头、2px 增删左线、hunk 头安静带、文件级统计。</li>
+    <li>数字格式统一：金额两位小数、时间用同一个 <code>timeAgo</code>、ID 固定 8 位。</li>
+  </ul>
+
+  <h3>8. 视觉重心</h3>
+  <ul>
+    <li>应用不需要生成图片。两个“时刻”都来自产品本身：运行带与 diff。</li>
+    <li>运行带：当前步骤实心 accent，已完成实心 ink，未来空心；连接线随进度加深；整条带只有这一处强调色。</li>
+    <li>diff 做成产物的展示面：等宽、双行号、柔和增删底、文件头粘性；这是用户会截图分享的部分。</li>
+    <li>签名细节只用一个：8 位任务编号 + 步骤连接线，出现在详情页头、运行卡、全屏日志、合并结果。</li>
+  </ul>
+
+  <h3>9. 动效</h3>
+  <ul>
+    <li>保留状态图标的旋转与骨架 pulse（都解释状态）；其余 <code>transition-colors</code> 统一 120ms。</li>
+    <li>去掉步骤节点的 <code>ring-4</code> 光晕；不要新增 hover 位移、缩放或入场动画。</li>
+    <li>菜单/下拉只做 4px 位移 + 淡入；减少动效偏好已被全局规则覆盖，保持。</li>
+  </ul>
+</section>
+
+<section id="roadmap">
+  <h2>10 · 优先级与验收</h2>
+
+  <div class="phase">
+    <div class="phase-label"><b>第一阶段</b>1–2 天<br />正确性与可用性</div>
+    <div>
+      <p>修 06 对比度、12 空状态文案、15 双主按钮、21 自测文案、22 diff 行号、29 未保存状态、08 键盘焦点。这七项不需要改布局，风险最低，收益最直接。</p>
+    </div>
+  </div>
+  <div class="phase">
+    <div class="phase-label"><b>第二阶段</b>3–5 天<br />结构与一致性</div>
+    <div>
+      <p>统一页头（02）、圆角（04）、图标（05）、删除内层窗口（03）、详情页头重构（16/17）、步骤条（18）、项目宽度与分组（27/28）、设置去重（35）、复盘头部（33）、命令面板（38）。</p>
+    </div>
+  </div>
+  <div class="phase">
+    <div class="phase-label"><b>第三阶段</b>2–3 天<br />签名与打磨</div>
+    <div>
+      <p>修复步骤的实时活动带（20）、diff 产物化（22 的视觉部分）、运行统计重排（36）、浮层规格（39）、toast 配色（40）。</p>
+    </div>
+  </div>
+
+  <h3>验收清单</h3>
+  <ul class="checklist">
+    <li>任一屏幕只有一个主按钮；批准、合并、重新修复各自只有一个入口。</li>
+    <li>窗口标题栏与页面 h1 不再说同一句话；四个模块页头同高、同标题级别。</li>
+    <li>所有 11–12px 文字实测对比度 ≥ 4.5:1；软底语义文字全部使用 ink 变体。</li>
+    <li>卡片只有 12px 圆角，控件 8px，对话框 16px；不存在内层半径大于外层。</li>
+    <li>图标只来自 lucide，尺寸只有 14/16/18，线宽一致；没有装饰性图标。</li>
+    <li>表格行 hover、选中、键盘焦点三种状态肉眼可区分。</li>
+    <li>diff 左侧是真实文件行号；长 diff 滚动时文件头保持可见。</li>
+    <li>项目与复盘编辑有未保存提示，切换对象前会确认。</li>
+    <li>状态（任务 / 复盘）在全站使用同一个组件，不再有圆点、胶囊、文字三套。</li>
+    <li>全站没有渐变、发光、表情符号、全大写宽字距标签与循环装饰动画。</li>
+  </ul>
+
+  <div class="callout">
+    <p><b>不建议做</b>：不要把表格改成卡片墙；不要为“高级感”加玻璃、噪点、渐变或插画；不要引入第二套组件库；不要把运行日志做成聊天气泡。这个产品的价值是“可信地完成一次修复”，界面越安静，运行带与 diff 越有分量。</p>
+  </div>
+</section>
+
+<section id="tokens">
+  <h2>11 · 附录：建议的 token 补丁</h2>
+
+  <p>以下值都经过对比度计算（浅色）。深色模式按同一 L 偏移调整，并在实现后重新测量。</p>
+
+<pre><code>/* tokens.css · 浅色补充 */
+:root {
+  /* 软底上的文字，替代直接用 --warning / --success / --danger 作文字 */
+  --warning-ink: oklch(0.52 0.13 75);   /* 5.11:1 on warning-soft */
+  --success-ink: oklch(0.50 0.12 155);  /* 5.24:1 on success-soft */
+  --danger-ink:  oklch(0.52 0.19 25);   /* 5.55:1 on danger-soft */
+
+  /* 12px 中文也需要 4.5:1；faint 只留给占位与禁用 */
+  --text-3: oklch(0.54 0.012 286);
+}
+
+/* 圆角三层 */
+--radius-control: 8px;   /* 按钮、输入、菜单、下拉 */
+--radius-card: 12px;     /* 卡片、区块 */
+--radius-dialog: 16px;   /* 对话框、命令面板 */
+
+/* 字号：补一个详情标题，删除一次性 28px */
+--text-display: 24px;
+--text-display--line-height: 32px;
+
+/* 深色模式：层级用 surface 台阶，不用 raised 阴影 */
+.dark {
+  --warning-ink: oklch(0.82 0.13 75);
+  --success-ink: oklch(0.80 0.12 155);
+  --danger-ink:  oklch(0.78 0.16 25);
+}
+</code></pre>
+
+<pre><code>/* 建议的页头统一规格（列表页与设置页） */
+header.page {
+  height: 52px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header.page h1 {
+  font-size: 18px;
+  line-height: 26px;
+  font-weight: 500;
+}
+header.page .meta {
+  font-size: 12px;
+  color: var(--text-3);
+}
+</code></pre>
+
+  <p>
+    实施顺序建议先改 token 与三个基础组件（Card、StatusBadge、Icon 尺寸），再逐页替换。
+    这样每一页的改动都能被系统兜住，而不是再次复制一套局部样式。
+  </p>
+</section>
+
+<footer class="doc-foot">
+  <p>
+    审查基于 <code>apps/desktop/src/renderer</code> 源码（含 <code>styles/tokens.css</code>），未运行应用截图；颜色对比度由 OKLCH 转换后计算。
+    文件位置均可在编辑器中直接跳转。官网 <code>website/</code> 为独立静态站点，不在本次范围内。
+  </p>
+</footer>
+
+</main>
+</body>
+</html>

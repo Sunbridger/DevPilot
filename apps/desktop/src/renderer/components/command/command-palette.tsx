@@ -1,13 +1,14 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { Command } from "cmdk";
 import { useEffect, useMemo, useState } from "react";
-import { CircleDot, FolderKanban, Settings } from "lucide-react";
+import { BookOpen, CircleDot, FolderKanban, Settings } from "lucide-react";
 import {
   issueFilterForTab,
   navActions,
   readStoredIssueTab,
 } from "../../app/navigation.ts";
-import { useIssues, useProjects } from "../../lib/queries.ts";
+import { useIssues, usePostmortems, useProjects } from "../../lib/queries.ts";
+import { filterByQuery } from "../../lib/command-search.ts";
 import { StatusIcon } from "../ui/status-icon.tsx";
 import { fileName } from "../../lib/format.ts";
 
@@ -31,12 +32,31 @@ export function CommandPalette({
   const query = useDebounced(search, 160);
   const { data: issues } = useIssues({ q: query });
   const { data: projects } = useProjects();
+  const { data: postmortems } = usePostmortems(null, null);
 
   useEffect(() => {
     if (!open) setSearch("");
   }, [open]);
 
   const filtered = useMemo(() => (issues ?? []).slice(0, 8), [issues]);
+  const filteredProjects = useMemo(
+    () =>
+      filterByQuery(
+        projects ?? [],
+        query,
+        (project) => `${project.name} ${project.path}`,
+      ).slice(0, 5),
+    [projects, query],
+  );
+  const filteredPostmortems = useMemo(
+    () =>
+      filterByQuery(
+        postmortems ?? [],
+        query,
+        (row) => `${row.title} ${row.summary ?? ""}`,
+      ).slice(0, 5),
+    [postmortems, query],
+  );
 
   function run(action: () => void) {
     onOpenChange(false);
@@ -118,9 +138,9 @@ export function CommandPalette({
                 </Group>
               ) : null}
 
-              {(projects ?? []).length > 0 ? (
+              {filteredProjects.length > 0 ? (
                 <Group heading="项目">
-                  {(projects ?? []).map((project) => (
+                  {filteredProjects.map((project) => (
                     <Row
                       key={project.id}
                       icon={<FolderKanban className="size-3.5" />}
@@ -131,6 +151,27 @@ export function CommandPalette({
                           navActions.reset({
                             kind: "issues",
                             filter: { projectId: project.id },
+                          }),
+                        )
+                      }
+                    />
+                  ))}
+                </Group>
+              ) : null}
+
+              {filteredPostmortems.length > 0 ? (
+                <Group heading="复盘">
+                  {filteredPostmortems.map((row) => (
+                    <Row
+                      key={row.id}
+                      icon={<BookOpen className="size-3.5" />}
+                      label={row.title}
+                      hint={row.projectName ?? undefined}
+                      onSelect={() =>
+                        run(() =>
+                          navActions.navigate({
+                            kind: "postmortem",
+                            id: row.id,
                           }),
                         )
                       }

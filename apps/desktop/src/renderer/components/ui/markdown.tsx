@@ -15,17 +15,17 @@ export function Markdown({
         remarkPlugins={[remarkGfm]}
         components={{
           h1: ({ children }) => (
-            <h1 className="mt-5 mb-2 text-title-sm font-semibold text-ink first:mt-0">
+            <h1 className="mt-5 mb-2 text-title-sm font-medium text-ink first:mt-0">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="mt-5 mb-2 text-label font-semibold text-ink first:mt-0">
+            <h2 className="mt-5 mb-2 text-label font-medium text-ink first:mt-0">
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="mt-4 mb-1.5 text-label font-semibold text-ink first:mt-0">
+            <h3 className="mt-4 mb-1.5 text-label font-medium text-ink first:mt-0">
               {children}
             </h3>
           ),

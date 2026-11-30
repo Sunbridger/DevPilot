@@ -33,12 +33,7 @@ export function NavPanel() {
       style={{ width }}
       className="relative flex shrink-0 flex-col border-r border-line bg-app"
     >
-      <div className="flex h-11 items-center px-3">
-        <h2 className="text-label font-semibold text-ink">设置</h2>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-        <SectionLabel>设置</SectionLabel>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-2 pb-3">
         <div className="flex flex-col gap-px">
           {[
             ["notifications", "系统通知", Bell],
@@ -75,14 +70,6 @@ export function NavPanel() {
   );
 }
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="px-2 pt-2 pb-1 text-micro font-medium tracking-wide text-ink-3">
-      {children}
-    </p>
-  );
-}
-
 function NavRow({
   icon,
   label,
@@ -101,7 +88,7 @@ function NavRow({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-label transition-colors",
+        "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-label transition-colors",
         active
           ? "bg-accent-soft font-medium text-accent [&_svg]:text-accent"
           : "text-ink-2 hover:bg-surface-hover hover:text-ink [&_svg]:text-ink-3",

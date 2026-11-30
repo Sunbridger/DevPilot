@@ -20,7 +20,7 @@ export function AgentMark({
       style={{ width: size, height: size }}
       aria-hidden
     >
-      <Zap style={{ width: size * 0.62, height: size * 0.62 }} strokeWidth={2.2} />
+      <Zap style={{ width: size * 0.62, height: size * 0.62 }} strokeWidth={1.5} />
     </span>
   );
 }

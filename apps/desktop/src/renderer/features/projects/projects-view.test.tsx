@@ -85,7 +85,7 @@ describe("ProjectPanel autofix section", () => {
   }
 
   function autofixSwitch(): HTMLElement {
-    const section = screen.getByText("自动修复").closest("section")!;
+    const section = screen.getByText("自动修复与复盘").closest("section")!;
     return section.querySelector<HTMLElement>('[role="switch"]')!;
   }
 
@@ -124,6 +124,33 @@ describe("ProjectPanel autofix section", () => {
     fireEvent.click(row.querySelector<HTMLElement>('[role="switch"]')!);
 
     expect(await screen.findByLabelText(/最低置信度/)).toBeTruthy();
+  });
+
+  it("disables save until something changes", () => {
+    renderPanel({ autoFix: true });
+    expect(isDisabled(screen.getByRole("button", { name: "保存更改" }))).toBe(true);
+
+    fireEvent.change(screen.getByLabelText(/每日预算/), {
+      target: { value: "50" },
+    });
+    expect(screen.getByText("未保存")).toBeTruthy();
+    expect(isDisabled(screen.getByRole("button", { name: "保存更改" }))).toBe(false);
+  });
+
+  it("clears dirty after saving normalized input", async () => {
+    renderPanel();
+    const name = screen.getByLabelText("名称");
+    fireEvent.change(name, { target: { value: "demo " } });
+    expect(screen.getByText("未保存")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "保存更改" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("已保存")).toBeTruthy();
+    });
+    expect(isDisabled(screen.getByRole("button", { name: "保存更改" }))).toBe(
+      true,
+    );
   });
 
   it("saves the CNY budget with the project", async () => {

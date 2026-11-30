@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
+import { MoreHorizontal, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { navActions } from "../../app/navigation.ts";
 import { usePostmortem } from "../../lib/queries.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { dateTime } from "../../lib/format.ts";
-import { cn } from "../../lib/utils.ts";
 import type { KnowledgeStatus } from "../../lib/types.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
@@ -15,21 +14,12 @@ import { Textarea } from "../../components/ui/field.tsx";
 import { Markdown } from "../../components/ui/markdown.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
+import { IconButton } from "../../components/ui/icon-button.tsx";
+import { Menu, MenuItem } from "../../components/ui/menu.tsx";
 import { bodyOfContent, withTitleHeading } from "./postmortem-content.ts";
 import { PostmortemFilePreview } from "./postmortem-file-preview.tsx";
 import { DocSection } from "./postmortem-section.tsx";
-
-const STATUS_LABEL: Record<KnowledgeStatus, string> = {
-  draft: "草稿",
-  approved: "已启用",
-  archived: "已停用",
-};
-
-const STATUS_CLASS: Record<KnowledgeStatus, string> = {
-  draft: "border-warning/25 bg-warning-soft text-warning",
-  approved: "border-success/25 bg-success-soft text-success",
-  archived: "border-line bg-canvas text-ink-3",
-};
+import { KnowledgeStatusBadge } from "./knowledge-status.tsx";
 
 export function PostmortemDetailView({ id }: { id: string }) {
   const { data: doc, isLoading } = usePostmortem(id);
@@ -99,6 +89,24 @@ export function PostmortemDetailView({ id }: { id: string }) {
     }
   }
 
+  const dirty = doc
+    ? title !== doc.title ||
+      summary !== (doc.summary ?? "") ||
+      contentMd !== bodyOfContent(doc.contentMd)
+    : false;
+
+  useEffect(() => {
+    if (!editing) return;
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void save();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [editing, save]);
+
   if (isLoading || !doc) {
     return (
       <div className="flex flex-col gap-3 p-4">
@@ -110,20 +118,13 @@ export function PostmortemDetailView({ id }: { id: string }) {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      <header className="flex min-h-12 shrink-0 items-start gap-2 border-b border-line px-4 py-2">
+      <header className="flex min-h-13 shrink-0 items-start gap-2 border-b border-line px-6 py-2">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h1 className="truncate text-title-sm font-semibold text-ink">
+            <h1 className="truncate text-title font-medium text-ink">
               {doc.title}
             </h1>
-            <span
-              className={cn(
-                "shrink-0 rounded-full border px-1.5 py-0.5 text-micro",
-                STATUS_CLASS[doc.status],
-              )}
-            >
-              {STATUS_LABEL[doc.status]}
-            </span>
+            <KnowledgeStatusBadge status={doc.status} />
             <span className="shrink-0 text-caption text-ink-3">
               {doc.rootCauseConfidence === "verified" ? "根因已验证" : "根因推测"}
             </span>
@@ -167,21 +168,26 @@ export function PostmortemDetailView({ id }: { id: string }) {
               重新启用
             </Button>
           ) : null}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-danger"
-            onClick={() => setConfirmDelete(true)}
+          <Menu
+            align="end"
+            trigger={
+              <IconButton aria-label="复盘操作">
+                <MoreHorizontal className="size-4" />
+              </IconButton>
+            }
           >
-            <Trash2 className="size-3.5" />
-            删除
-          </Button>
+            <MenuItem danger onClick={() => setConfirmDelete(true)}>
+              <span className="inline-flex items-center gap-2">
+                <Trash2 className="size-3.5" /> 删除复盘
+              </span>
+            </MenuItem>
+          </Menu>
         </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 [scrollbar-gutter:stable]">
         {editing ? (
-          <div className="mx-auto flex max-w-[860px] flex-col gap-3">
+          <div className="mx-auto flex max-w-[840px] flex-col gap-3">
             <DocSection
               title="标题"
               hint={`${title.length} 字 · 页面标题，也是正文的一级标题`}
@@ -224,7 +230,10 @@ export function PostmortemDetailView({ id }: { id: string }) {
               contentMd={withTitleHeading(title, contentMd)}
               kind={doc.kind}
             />
-            <div className="flex justify-end gap-2">
+            <div className="sticky bottom-0 -mx-4 flex items-center gap-2 border-t border-line bg-canvas px-4 py-3">
+              <span className="mr-auto text-caption text-ink-3">
+                {dirty ? "未保存" : "没有修改"}
+              </span>
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -238,7 +247,7 @@ export function PostmortemDetailView({ id }: { id: string }) {
               </Button>
               <Button
                 variant="primary"
-                disabled={!title.trim() || saving}
+                disabled={!title.trim() || saving || !dirty}
                 onClick={() => void save()}
               >
                 {saving ? <Spinner className="text-primary-foreground" /> : null}
@@ -247,7 +256,7 @@ export function PostmortemDetailView({ id }: { id: string }) {
             </div>
           </div>
         ) : (
-          <div className="mx-auto flex max-w-[860px] flex-col gap-3">
+          <div className="mx-auto flex max-w-[840px] flex-col gap-3">
             <DocSection title="摘要" hint="列表与规划时使用">
               {doc.summary ? (
                 <p className="text-body leading-6 text-ink-2">
@@ -313,7 +322,7 @@ export function PostmortemDetailView({ id }: { id: string }) {
               取消
             </Button>
             <Button variant="danger" disabled={deleting} onClick={() => void remove()}>
-              {deleting ? <Spinner /> : null}
+              {deleting ? <Spinner className="text-white" /> : null}
               删除
             </Button>
           </>

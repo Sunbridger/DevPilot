@@ -125,6 +125,15 @@ export function stepElapsedMs(events: TaskEvent[], now = Date.now()): number[] {
   return elapsed;
 }
 
+/** 失败提示在未固定步骤或固定在失败步骤时显示；步骤 0 不展示在步骤条里，也要能看到。 */
+export function showsFailure(
+  status: TaskStatus,
+  pinnedStep: number | null,
+  currentStep: number,
+): boolean {
+  return status === "FAILED" && (pinnedStep === null || pinnedStep === currentStep);
+}
+
 export function stepStateLabel(state: RunStepState): string {
   switch (state) {
     case "done":

@@ -71,7 +71,7 @@ export function MemoryRefsCard({
             <span
               className={
                 ref.read
-                  ? "rounded border border-success/25 bg-success-soft px-1 text-micro text-success"
+                  ? "rounded border border-success/25 bg-success-soft px-1 text-micro text-success-ink"
                   : "rounded border border-line px-1 text-micro text-ink-3"
               }
             >
@@ -109,7 +109,7 @@ export function MemoryRefsCard({
           className="flex w-full cursor-pointer flex-wrap items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-hover"
         >
           <BookOpen className="size-4 shrink-0 text-ink-3" />
-          <span className="text-label font-semibold text-ink">参考复盘</span>
+          <span className="text-label font-medium text-ink">参考复盘</span>
           <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
             {refs.length}
           </span>
@@ -135,7 +135,7 @@ export function MemoryRefsCard({
                 <span
                   className={
                     ref.read
-                      ? "rounded border border-success/25 bg-success-soft px-1 text-micro text-success"
+                      ? "rounded border border-success/25 bg-success-soft px-1 text-micro text-success-ink"
                       : "rounded border border-line px-1 text-micro text-ink-3"
                   }
                 >

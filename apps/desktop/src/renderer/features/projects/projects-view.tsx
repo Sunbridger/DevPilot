@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -14,7 +14,12 @@ import { useDataSource, useProjects } from "../../lib/queries.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { timeAgo } from "../../lib/format.ts";
-import type { DataSourceTestResult, Project, Severity } from "../../lib/types.ts";
+import type {
+  DataSourceTestResult,
+  Project,
+  ProjectDataSource,
+  Severity,
+} from "../../lib/types.ts";
 import {
   joinCommand,
   parseProjectCommands,
@@ -25,7 +30,7 @@ import { Button } from "../../components/ui/button.tsx";
 import { IconButton } from "../../components/ui/icon-button.tsx";
 import { Switch } from "../../components/ui/switch.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
-import { Field, Input, Select } from "../../components/ui/field.tsx";
+import { Field, Input } from "../../components/ui/field.tsx";
 import { Dropdown } from "../../components/ui/dropdown.tsx";
 import { Menu, MenuItem } from "../../components/ui/menu.tsx";
 import { Skeleton } from "../../components/ui/skeleton.tsx";
@@ -45,6 +50,30 @@ export function ProjectsView() {
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDemo, setConfirmDemo] = useState(false);
+  const dirtyRef = useRef(false);
+
+  function guardDiscard(next: () => void) {
+    if (
+      dirtyRef.current &&
+      !window.confirm("有未保存的修改，切换后不会保留。")
+    ) {
+      return;
+    }
+    dirtyRef.current = false;
+    next();
+  }
+
+  function beginCreate() {
+    guardDiscard(() => setCreating(true));
+  }
+
+  function selectProject(projectId: string) {
+    if (!creating && projectId === selectedId) return;
+    guardDiscard(() => {
+      setCreating(false);
+      setSelectedId(projectId);
+    });
+  }
 
   const selected = creating
     ? null
@@ -77,6 +106,7 @@ export function ProjectsView() {
     try {
       await call("demo.remove");
       setConfirmDemo(false);
+      dirtyRef.current = false;
       setSelectedId(null);
       await queryClient.invalidateQueries({ queryKey: ["agent"] });
       await refresh();
@@ -92,6 +122,7 @@ export function ProjectsView() {
     try {
       await call("projects.delete", { id: deleteTarget.id });
       setDeleteTarget(null);
+      dirtyRef.current = false;
       setSelectedId(null);
       await queryClient.invalidateQueries({ queryKey: ["agent"] });
       await refresh();
@@ -107,18 +138,14 @@ export function ProjectsView() {
 
   return (
     <section className="flex min-h-0 flex-1 flex-col bg-canvas">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-6">
+      <header className="flex h-13 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface px-6">
         <div className="min-w-0">
           <h1 className="text-title font-medium text-ink">项目</h1>
           <p className="text-caption text-ink-3">
             修复运行的来源仓库与 Agent 权限
           </p>
         </div>
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={() => setCreating(true)}
-        >
+        <Button variant="primary" size="sm" onClick={beginCreate}>
           <Plus className="size-3.5" />
           注册项目
         </Button>
@@ -142,10 +169,7 @@ export function ProjectsView() {
                   key={project.id}
                   project={project}
                   selected={!creating && project.id === selected?.id}
-                  onSelect={() => {
-                    setCreating(false);
-                    setSelectedId(project.id);
-                  }}
+                  onSelect={() => selectProject(project.id)}
                 />
               ))
             )}
@@ -153,7 +177,7 @@ export function ProjectsView() {
         </aside>
 
         <main className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-          <div className="mx-auto w-full max-w-[760px] px-8 py-6">
+          <div className="mx-auto w-full max-w-[840px] px-8 py-6">
             {isLoading ? (
               <div className="flex flex-col gap-3">
                 <Skeleton className="h-7 w-1/3" />
@@ -164,7 +188,7 @@ export function ProjectsView() {
                 title="还没有项目"
                 description="注册一个本地 Git 仓库，才能开始修复。"
                 action={
-                  <Button variant="primary" onClick={() => setCreating(true)}>
+                  <Button variant="primary" onClick={beginCreate}>
                     <Plus className="size-3.5" />
                     注册项目
                   </Button>
@@ -184,6 +208,9 @@ export function ProjectsView() {
                 onCancelCreate={() => setCreating(false)}
                 onDelete={() => selected && setDeleteTarget(selected)}
                 onRemoveDemo={() => setConfirmDemo(true)}
+                onDirtyChange={(value) => {
+                  dirtyRef.current = value;
+                }}
               />
             ) : null}
           </div>
@@ -264,7 +291,7 @@ function ProjectRow({
         }
       }}
       className={cn(
-        "group flex cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-2.5 outline-none transition-colors",
+        "group flex cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-2.5 outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-inset",
         selected
           ? "bg-surface-selected"
           : "hover:bg-surface-hover focus-visible:bg-surface-hover",
@@ -282,7 +309,7 @@ function ProjectRow({
             {project.name}
           </span>
           {project.demo ? (
-            <span className="shrink-0 text-micro text-ink-faint">示例</span>
+            <span className="shrink-0 text-caption text-ink-faint">示例</span>
           ) : null}
         </div>
         <p className="mt-0.5 truncate font-mono text-micro text-ink-3">
@@ -323,7 +350,7 @@ function PanelSection({
             )}
           />
           <span className="min-w-0">
-            <span className="block text-caption font-medium text-ink-2">
+            <span className="block text-label font-medium text-ink-2">
               {title}
             </span>
             {description ? (
@@ -370,6 +397,44 @@ function PermissionRow({
   );
 }
 
+function projectSnapshot(
+  project: Project | null,
+  dataSource: ProjectDataSource | null | undefined,
+): string {
+  const commands = parseProjectCommands(project?.commands);
+  const config = dataSource?.config;
+  return JSON.stringify({
+    name: project?.name ?? "",
+    path: project?.path ?? "",
+    branch: project?.defaultBranch ?? "main",
+    testCommand: joinCommand(commands.test),
+    baselineCommand: joinCommand(commands.baseline),
+    allowBash: project?.allowBash ?? true,
+    allowNetwork: project?.allowNetwork ?? true,
+    useWorktree: project?.useWorktree ?? false,
+    autoFix: project?.autoFix ?? false,
+    autoFixRequireApproval: project?.autoFixRequireApproval ?? true,
+    autoFixMinConfidence: project?.autoFixMinConfidence ?? "medium",
+    autoFixMinSeverity: project?.autoFixMinSeverity ?? "high",
+    autoFixMaxQueued: project?.autoFixMaxQueued ?? 1,
+    autoFixDailyBudgetCny: project?.autoFixDailyBudgetCny ?? 20,
+    autoSummary: project?.autoSummary ?? false,
+    dsEnabled: dataSource?.enabled ?? false,
+    dsBaseUrl: config?.baseUrl ?? "https://de.sentry.io",
+    dsOrgSlug: config?.orgSlug ?? "",
+    dsToken: "",
+    dsProjectSlug: config?.projectSlug ?? "",
+    dsQuery: config?.query ?? "is:unresolved",
+    dsStatsPeriod: config?.statsPeriod ?? "14d",
+    dsMaxPages: config?.maxPages ?? 2,
+    dsIncludeStacktrace: config?.includeStacktrace ?? true,
+    dsPollMinutes: Math.max(
+      1,
+      Math.round((dataSource?.pollMs ?? 300_000) / 60_000),
+    ),
+  });
+}
+
 export function ProjectPanel({
   project,
   creating,
@@ -378,6 +443,7 @@ export function ProjectPanel({
   onCancelCreate,
   onDelete,
   onRemoveDemo,
+  onDirtyChange,
 }: {
   project: Project | null;
   creating: boolean;
@@ -386,6 +452,7 @@ export function ProjectPanel({
   onCancelCreate: () => void;
   onDelete: () => void;
   onRemoveDemo: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
@@ -424,6 +491,43 @@ export function ProjectPanel({
   >([]);
   const [dsTesting, setDsTesting] = useState(false);
   const [dsSyncing, setDsSyncing] = useState(false);
+  function formSnapshot(token = dsToken) {
+    return JSON.stringify({
+      name,
+      path,
+      branch,
+      testCommand,
+      baselineCommand,
+      allowBash,
+      allowNetwork,
+      useWorktree,
+      autoFix,
+      autoFixRequireApproval,
+      autoFixMinConfidence,
+      autoFixMinSeverity,
+      autoFixMaxQueued,
+      autoFixDailyBudgetCny,
+      autoSummary,
+      dsEnabled,
+      dsBaseUrl,
+      dsOrgSlug,
+      dsToken: token,
+      dsProjectSlug,
+      dsQuery,
+      dsStatsPeriod,
+      dsMaxPages,
+      dsIncludeStacktrace,
+      dsPollMinutes,
+    });
+  }
+
+  const snapshot = formSnapshot();
+  const dirty =
+    !creating && snapshot !== projectSnapshot(project, dataSource);
+
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   // 只在切换项目时重置表单；后台刷新 projects 不覆盖正在编辑的输入
   useEffect(() => {
@@ -596,6 +700,19 @@ export function ProjectPanel({
           updated.find((item) => item.path === path.trim()) ?? null;
         onSaved(created?.id);
       }
+      setName(resolvedName);
+      setBranch(branch.trim() || "main");
+      setTestCommand(joinCommand(commands.test));
+      setBaselineCommand(joinCommand(commands.baseline));
+      setUseWorktree(autoFix ? true : useWorktree);
+      setAutoFixMaxQueued(Math.max(1, autoFixMaxQueued));
+      setAutoFixDailyBudgetCny(Math.max(0, autoFixDailyBudgetCny));
+      setDsBaseUrl(dsBaseUrl.trim());
+      setDsOrgSlug(dsOrgSlug.trim());
+      setDsProjectSlug(dsProjectSlug.trim());
+      setDsQuery(dsQuery.trim() || "is:unresolved");
+      setDsStatsPeriod(dsStatsPeriod.trim() || "14d");
+      setDsToken("");
       toast.success(project ? "项目已更新" : "项目已注册");
     } catch (error) {
       toast.error(humanError(error));
@@ -605,10 +722,10 @@ export function ProjectPanel({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-3 pb-4">
+    <div className="mx-auto flex w-full flex-col gap-3 pb-4">
       <div className="flex items-start justify-between gap-4 border-b border-line pb-4">
         <div className="min-w-0">
-          <h2 className="truncate text-title font-medium text-ink">
+          <h2 className="truncate text-title-sm font-medium text-ink">
             {creating ? "注册项目" : (project?.name ?? "")}
           </h2>
           <p className="mt-1 truncate font-mono text-caption text-ink-3">
@@ -652,7 +769,7 @@ export function ProjectPanel({
         </div>
       </div>
 
-      <PanelSection title="仓库">
+      <PanelSection title="仓库与命令">
         <Field label="名称">
           <Input value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
@@ -691,32 +808,31 @@ export function ProjectPanel({
             onChange={(event) => setBranch(event.target.value)}
           />
         </Field>
-      </PanelSection>
-
-      <PanelSection
-        title="命令"
-        description="按空格拆分为参数，支持引号；不经过 shell，&& 与管道不会生效"
-      >
-        <div className="grid grid-cols-2 gap-3">
-          <Field
-            label="测试命令"
-            hint={missingTest ? "未配置，自测会判定为失败" : "自测阶段执行"}
-          >
-            <Input
-              value={testCommand}
-              onChange={(event) => setTestCommand(event.target.value)}
-              placeholder="npm test"
-              className="font-mono text-caption"
-            />
-          </Field>
-          <Field label="基线命令" hint="修改代码前执行，用于对比">
-            <Input
-              value={baselineCommand}
-              onChange={(event) => setBaselineCommand(event.target.value)}
-              placeholder="npm test"
-              className="font-mono text-caption"
-            />
-          </Field>
+        <div className="mt-3 border-t border-line-soft pt-3">
+          <p className="mb-2 text-caption text-ink-3">
+            按空格拆分为参数，支持引号；不经过 shell，&& 与管道不会生效
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field
+              label="测试命令"
+              hint={missingTest ? "未配置，自测会判定为失败" : "自测阶段执行"}
+            >
+              <Input
+                value={testCommand}
+                onChange={(event) => setTestCommand(event.target.value)}
+                placeholder="npm test"
+                className="font-mono text-caption"
+              />
+            </Field>
+            <Field label="基线命令" hint="修改代码前执行，用于对比">
+              <Input
+                value={baselineCommand}
+                onChange={(event) => setBaselineCommand(event.target.value)}
+                placeholder="npm test"
+                className="font-mono text-caption"
+              />
+            </Field>
+          </div>
         </div>
       </PanelSection>
 
@@ -754,8 +870,8 @@ export function ProjectPanel({
       </PanelSection>
 
       <PanelSection
-        title="自动修复"
-        description="同步到的新问题自动进入修复流程"
+        title="自动修复与复盘"
+        description="同步到的新问题自动进入修复流程；修复成功后整理复盘"
         action={
           <Switch
             checked={autoFix}
@@ -775,39 +891,39 @@ export function ProjectPanel({
             onCheckedChange={setAutoFixRequireApproval}
           />
           {autoFixRequireApproval ? (
-            <p className="text-micro text-ink-3">
+            <p className="text-caption text-ink-3">
               人工审批开启：置信度与假设只做展示，不参与自动批准。
             </p>
           ) : null}
           <div className="grid grid-cols-2 gap-3">
             {!autoFixRequireApproval ? (
               <Field label="最低置信度" hint="低于该值转人工">
-                <Select
+                <Dropdown
+                  ariaLabel="最低置信度"
                   value={autoFixMinConfidence}
-                  onChange={(event) =>
-                    setAutoFixMinConfidence(
-                      event.target.value as "low" | "medium" | "high",
-                    )
+                  onChange={(next) =>
+                    setAutoFixMinConfidence(next as "low" | "medium" | "high")
                   }
-                >
-                  <option value="low">低</option>
-                  <option value="medium">中</option>
-                  <option value="high">高</option>
-                </Select>
+                  options={[
+                    { value: "low", label: "低" },
+                    { value: "medium", label: "中" },
+                    { value: "high", label: "高" },
+                  ]}
+                />
               </Field>
             ) : null}
             <Field label="最低严重度">
-              <Select
+              <Dropdown
+                ariaLabel="最低严重度"
                 value={autoFixMinSeverity}
-                onChange={(event) =>
-                  setAutoFixMinSeverity(event.target.value as Severity)
-                }
-              >
-                <option value="critical">严重</option>
-                <option value="high">高</option>
-                <option value="medium">中</option>
-                <option value="low">低</option>
-              </Select>
+                onChange={(next) => setAutoFixMinSeverity(next as Severity)}
+                options={[
+                  { value: "critical", label: "严重" },
+                  { value: "high", label: "高" },
+                  { value: "medium", label: "中" },
+                  { value: "low", label: "低" },
+                ]}
+              />
             </Field>
             <Field label="队列上限" hint="最多排队中的自动任务数">
               <Input
@@ -831,7 +947,7 @@ export function ProjectPanel({
               />
             </Field>
           </div>
-          <p className="text-micro text-ink-3">
+          <p className="text-caption text-ink-3">
             今日已用 ¥{(project?.autoFixSpentTodayCny ?? 0).toFixed(2)}
             {autoFixDailyBudgetCny > 0
               ? ` / ¥${autoFixDailyBudgetCny.toFixed(2)}`
@@ -840,24 +956,19 @@ export function ProjectPanel({
           </p>
         </div>
         ) : null}
-      </PanelSection>
-
-      <PanelSection
-        title="复盘"
-        description="修复成功后自动整理错题并与后续修复共享"
-        defaultOpen={false}
-      >
-        <PermissionRow
-          title="自动生成复盘草稿"
-          description="修复成功后自动生成；关闭后可在问题详情手动生成"
-          checked={autoSummary}
-          onCheckedChange={setAutoSummary}
-        />
+        <div className="mt-3 border-t border-line-soft pt-3">
+          <PermissionRow
+            title="自动生成复盘草稿"
+            description="修复成功后自动生成；关闭后可在问题详情手动生成"
+            checked={autoSummary}
+            onCheckedChange={setAutoSummary}
+          />
+        </div>
       </PanelSection>
 
       {project ? (
         <PanelSection
-          title="数据源 · Sentry"
+          title="Sentry 数据源"
           description="同步该 Sentry 项目的问题，并自动绑定到本项目"
           action={
             <Switch checked={dsEnabled} onCheckedChange={setDsEnabled} />
@@ -897,8 +1008,8 @@ export function ProjectPanel({
                 />
               </Field>
 
-              <div className="flex items-end gap-2">
-                <div className="min-w-0 flex-1">
+              <div className="flex flex-col gap-3">
+                <div className="min-w-0">
                   {remoteProjects.length > 0 ? (
                     <Field label="Sentry 项目">
                       <Dropdown
@@ -926,25 +1037,27 @@ export function ProjectPanel({
                     </Field>
                   )}
                 </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={dsTesting}
-                  onClick={() => void testDataSource()}
-                >
-                  {dsTesting ? <Spinner /> : <Plug className="size-3.5" />}
-                  测试连接
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={!dataSource || dsSyncing}
-                  onClick={() => void syncDataSourceNow()}
-                  title={dataSource ? "立即同步" : "先保存才能同步"}
-                >
-                  {dsSyncing ? <Spinner /> : <RefreshCw className="size-3.5" />}
-                  同步
-                </Button>
+                <div className="flex items-center justify-end gap-2 border-t border-line-soft pt-3">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={dsTesting}
+                    onClick={() => void testDataSource()}
+                  >
+                    {dsTesting ? <Spinner /> : <Plug className="size-3.5" />}
+                    测试连接
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!dataSource || dsSyncing}
+                    onClick={() => void syncDataSourceNow()}
+                    title={dataSource ? "立即同步" : "先保存才能同步"}
+                  >
+                    {dsSyncing ? <Spinner /> : <RefreshCw className="size-3.5" />}
+                    同步
+                  </Button>
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1000,12 +1113,12 @@ export function ProjectPanel({
           ) : null}
 
           {dataSource?.lastError ? (
-            <p className="rounded-control border border-danger/25 bg-danger-soft px-2.5 py-1.5 text-caption text-danger">
+            <p className="rounded-control border border-danger/25 bg-danger-soft px-2.5 py-1.5 text-caption text-danger-ink">
               最近错误：{dataSource.lastError}
             </p>
           ) : null}
           {dataSource?.lastWarning ? (
-            <p className="rounded-control border border-warning/25 bg-warning-soft px-2.5 py-1.5 text-caption text-warning">
+            <p className="rounded-control border border-warning/25 bg-warning-soft px-2.5 py-1.5 text-caption text-warning-ink">
               最近警告：{dataSource.lastWarning}
             </p>
           ) : null}
@@ -1018,7 +1131,10 @@ export function ProjectPanel({
         </PanelSection>
       ) : null}
 
-      <div className="sticky bottom-0 -mx-8 mt-2 flex items-center justify-end gap-2 border-t border-line bg-canvas/95 px-8 py-3 backdrop-blur">
+      <div className="sticky bottom-0 -mx-8 mt-2 flex items-center gap-2 border-t border-line bg-canvas px-8 py-3">
+        <span className="mr-auto text-caption text-ink-3">
+          {creating ? "" : dirty ? "未保存" : "已保存"}
+        </span>
         {creating ? (
           <Button variant="ghost" onClick={onCancelCreate}>
             取消
@@ -1026,7 +1142,12 @@ export function ProjectPanel({
         ) : null}
         <Button
           variant="primary"
-          disabled={!resolvedName || (!project && !path.trim()) || saving}
+          disabled={
+            saving ||
+            (creating
+              ? !resolvedName || !path.trim()
+              : !dirty)
+          }
           onClick={() => void submit()}
         >
           {saving ? <Spinner className="text-primary-foreground" /> : null}

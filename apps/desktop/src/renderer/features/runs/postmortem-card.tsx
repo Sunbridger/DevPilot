@@ -7,21 +7,9 @@ import { usePostmortemForTask } from "../../lib/queries.ts";
 import { call } from "../../lib/bridge.ts";
 import { humanError } from "../../lib/errors.ts";
 import { cn } from "../../lib/utils.ts";
-import type { KnowledgeStatus } from "../../lib/types.ts";
 import { Button } from "../../components/ui/button.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
-
-const STATUS_LABEL: Record<KnowledgeStatus, string> = {
-  draft: "草稿",
-  approved: "已启用",
-  archived: "已停用",
-};
-
-const STATUS_CLASS: Record<KnowledgeStatus, string> = {
-  draft: "border-warning/25 bg-warning-soft text-warning",
-  approved: "border-success/25 bg-success-soft text-success",
-  archived: "border-line bg-canvas text-ink-3",
-};
+import { KnowledgeStatusBadge } from "../postmortems/knowledge-status.tsx";
 
 export function PostmortemCard({ taskId }: { taskId: string }) {
   const { data, isLoading } = usePostmortemForTask(taskId);
@@ -75,16 +63,9 @@ export function PostmortemCard({ taskId }: { taskId: string }) {
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-micro text-ink-3">修复复盘</span>
+          <span className="text-caption text-ink-3">修复复盘</span>
           {doc ? (
-            <span
-              className={cn(
-                "rounded-full border px-1.5 text-micro",
-                STATUS_CLASS[doc.status],
-              )}
-            >
-              {STATUS_LABEL[doc.status]}
-            </span>
+            <KnowledgeStatusBadge status={doc.status} />
           ) : null}
         </div>
         {doc ? (
@@ -99,7 +80,7 @@ export function PostmortemCard({ taskId }: { taskId: string }) {
             ) : null}
           </>
         ) : job?.state === "failed" ? (
-          <p className="mt-1 text-caption text-danger">
+          <p className="mt-1 text-caption text-danger-ink">
             {job.error ?? "复盘生成失败"}
           </p>
         ) : running ? (

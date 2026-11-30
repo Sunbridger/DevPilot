@@ -11,6 +11,7 @@ import { Dropdown } from "../../components/ui/dropdown.tsx";
 import { Field, Input, Textarea } from "../../components/ui/field.tsx";
 import { Spinner } from "../../components/ui/spinner.tsx";
 import { SEVERITY_OPTIONS } from "./severity-options.tsx";
+import { projectPatch } from "../../lib/issue-project.ts";
 
 export function IssueEditDialog({
   issue,
@@ -26,18 +27,25 @@ export function IssueEditDialog({
   const [title, setTitle] = useState(issue.title);
   const [description, setDescription] = useState(issue.descriptionMd);
   const [severity, setSeverity] = useState<Severity>(issue.severity);
+  const [projectId, setProjectId] = useState(issue.projectId ?? "");
   const [sourceUrl, setSourceUrl] = useState(issue.sourceUrl ?? "");
   const [stackTrace, setStackTrace] = useState(issue.stackTrace ?? "");
   const [saving, setSaving] = useState(false);
-  const selectedProject = projects?.find(
-    (project) => project.id === issue.projectId,
-  );
+  const selectedProject = projects?.find((project) => project.id === projectId);
+  const projectOptions = [
+    { value: "", label: "未绑定" },
+    ...(projects ?? []).map((project) => ({
+      value: project.id,
+      label: project.name,
+    })),
+  ];
 
   useEffect(() => {
     if (!open) return;
     setTitle(issue.title);
     setDescription(issue.descriptionMd);
     setSeverity(issue.severity);
+    setProjectId(issue.projectId ?? "");
     setSourceUrl(issue.sourceUrl ?? "");
     setStackTrace(issue.stackTrace ?? "");
   }, [open, issue]);
@@ -51,6 +59,7 @@ export function IssueEditDialog({
         title: title.trim(),
         descriptionMd: description,
         severity,
+        ...projectPatch(issue.projectId, projectId),
         sourceUrl: sourceUrl.trim() || null,
         stackTrace: stackTrace.trim() || null,
       });
@@ -105,12 +114,13 @@ export function IssueEditDialog({
               options={SEVERITY_OPTIONS}
             />
           </Field>
-          <Field label="项目" hint="由数据源绑定，不可修改。">
-            <div className="flex h-9 items-center rounded-md border border-line bg-app px-3 text-caption text-ink-2">
-              {issue.projectName ?? (
-                <span className="text-warning">未绑定</span>
-              )}
-            </div>
+          <Field label="项目" hint="手动创建的问题可改绑；数据源同步的问题保持来源绑定。">
+            <Dropdown
+              ariaLabel="项目"
+              value={projectId}
+              onChange={setProjectId}
+              options={projectOptions}
+            />
           </Field>
         </div>
         {selectedProject ? (

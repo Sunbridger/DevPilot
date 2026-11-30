@@ -69,7 +69,7 @@ export function PromptLogs({
         }
       >
         <ScrollText className="size-4 shrink-0 text-ink-3" />
-        <span className="text-label font-semibold text-ink">模型提示词</span>
+        <span className="text-label font-medium text-ink">模型提示词</span>
         <span className="rounded-full bg-surface-selected px-1.5 text-micro text-ink-3 tabular">
           {entries.length}
         </span>

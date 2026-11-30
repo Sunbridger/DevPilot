@@ -30,9 +30,7 @@ const plan: FixPlan = {
 describe("plan details", () => {
   it("shows assumptions, alternatives and blocked reasons", async () => {
     render(<PlanDetails plan={plan} />);
-    await userEvent.click(
-      screen.getByRole("button", { name: "查看完整方案" }),
-    );
+    await userEvent.click(screen.getByRole("button", { name: /修复方案/ }));
 
     expect(screen.getByText("假设")).toBeTruthy();
     expect(screen.getByText(/只有 Web 端调用/)).toBeTruthy();

@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Search } from "lucide-react";
-import { navActions, routeTitle, useNav } from "../../app/navigation.ts";
+import { navActions, useNav } from "../../app/navigation.ts";
 import { useShellActions } from "../../app/shell-context.tsx";
 import { IconButton } from "../ui/icon-button.tsx";
 import { Tooltip } from "../ui/tooltip.tsx";
@@ -34,11 +34,7 @@ export function TitleBar() {
         </Tooltip>
       </div>
 
-      <div className="no-drag flex min-w-0 flex-1 items-center px-2">
-        <span className="truncate text-caption font-medium text-ink-2">
-          {routeTitle(nav.route)}
-        </span>
-      </div>
+      <div className="flex min-w-0 flex-1" />
 
       <div className="no-drag flex items-center gap-2 pr-3">
         <button
